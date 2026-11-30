@@ -2717,7 +2717,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_comment",
-    description: "Add a comment to a nest, for progress updates and discussion. Mentions need literal curly braces, see `body`. Optionally attach labels at creation." + writeReturns("post", "comment", "placement?, "),
+    description: "Add a comment to a nest, for progress updates and discussion. A comment is not a request for work: a mention notifies the person and gives them nothing to accept or track. To ask a role or a person for work, add an output to a tension with nestr_add_tension_part. Mentions need literal curly braces, see `body`. Optionally attach labels at creation." + writeReturns("post", "comment", "placement?, "),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3821,7 +3821,7 @@ export const toolDefinitions = [
   // Tension tools
   {
     name: "nestr_create_tension",
-    description: "Create a tension on a role or circle. Tensions drive organizational change. See nestr_help('tension-processing') for guidance on placement and pathways." + writeReturns("tension", "tension"),
+    description: "Create a tension on a role or circle. Tensions drive organizational change. A tension on its own asks nobody for anything: it names the gap, and what it asks for is carried by its parts. To request work from someone, or to propose a governance change, follow this call with nestr_add_tension_part (for a work request: title, users and role) and then nestr_update_tension_status 'proposed'. Never put the request in the description or in a comment instead: nobody can accept either, and nothing is created for the person you asked. See nestr_help('tension-processing') for guidance on placement and pathways." + writeReturns("tension", "tension"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -6091,7 +6091,7 @@ async function _handleToolCall(
           description: parsed.description,
           ...(Object.keys(fields).length > 0 ? { fields } : {}),
         });
-        return formatResult({ message: "Tension created successfully", _id: writtenId(tension), tension: enrichHints(tension) });
+        return formatResult({ message: "Tension created successfully. It has no output yet, so it asks nobody for anything: add what it asks for with nestr_add_tension_part, then submit it with nestr_update_tension_status 'proposed'. Leave it as a draft only when it is an agenda item to be processed in a meeting.", _id: writtenId(tension), tension: enrichHints(tension) });
       }
 
       case "nestr_get_tension": {

@@ -114,6 +114,8 @@ Then identify the **next physical action** — the very next concrete step.
 
 1. **Create** on the sensing role or circle: \`nestr_create_tension\` with title, optional \`feeling\` and \`needs\`. For personal tensions, add \`individual-action\` label.
 
+   A tension with no part asks nobody for anything. The request itself is the part you add next, never the description and never a comment: a comment that mentions someone notifies them, but there is nothing for them to accept and no work is created when they do.
+
 2. **Add parts** via \`nestr_add_tension_part\`. A part is either the work the tension asks for or a governance change it proposes:
    - **Operational output** (pathways 1-4, the common case): title + description + \`users\` + \`role\`, and NO governance label. \`users\` is who does it; \`role\` is the role it is asked of, and the work request names both ("Ada as Systems: ..."). Omitting \`role\` is what produces an output with an assignee and no role on it.
    - **New governance item**: title + labels (e.g., \`["role"]\`). For roles, include accountabilities/domains as bulk shorthand.
