@@ -1292,11 +1292,14 @@ const SERVER_OWNED_LINKS_DESC =
 
 const PROXY_ASSIGN_DESC =
   "Proxy-assign the nest to a role or circle, as the assign dialog in Nestr does: pass the role's or circle's id. "
-  + "The nest keeps its parent, appears under the role as a mirror, and its users become the role's first filler "
-  + "(nobody, for a circle). null, or the id of the role or circle the nest already sits in, clears it. Only a nest "
-  + "inside a role or circle can be proxy-assigned: one directly under a role or circle is moved instead, and the "
-  + "response warns. users sent in the same call win over the role's filler. Read it back as `proxyAssign` on the "
-  + "nest. Never write a 'proxyAssign' graph link: nestr_add_graph_link refuses it.";
+  + "The nest keeps its parent and appears under the role as a mirror. Its current owner (the first of its users) "
+  + "stays when they fill that role; otherwise the role's first filler takes their place (nobody, for a circle). "
+  + "To choose which filler owns it, send that person as `users` in the same call: users sent with it always win. "
+  + "null, or the id of the role or circle the nest already sits in, clears it. Only a nest inside a role or "
+  + "circle can be proxy-assigned: one directly under a role or circle is moved instead, and the response warns. "
+  + "Moving a nest under the role it is proxy-assigned to clears the proxy, since the role then holds it directly. "
+  + "Read it back as `proxyAssign` on the nest. Never write a 'proxyAssign' graph link: nestr_add_graph_link "
+  + "refuses it.";
 
 // The editable fields of PATCH /nests/:id, shared by nestr_update_nest and
 // nestr_update_occurrence so the two cannot drift apart.
