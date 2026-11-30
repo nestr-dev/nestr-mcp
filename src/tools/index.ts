@@ -6091,7 +6091,7 @@ async function _handleToolCall(
           description: parsed.description,
           ...(Object.keys(fields).length > 0 ? { fields } : {}),
         });
-        return formatResult({ message: "Tension created successfully. It has no output yet, so it asks nobody for anything: add what it asks for with nestr_add_tension_part, then submit it with nestr_update_tension_status 'proposed'.", _id: writtenId(tension), tension: enrichHints(tension) });
+        return formatResult({ message: "Tension created successfully. It has no output yet, so it asks nobody for anything: add what it asks for with nestr_add_tension_part, then submit it with nestr_update_tension_status 'proposed'. Leave it as a draft only when it is an agenda item to be processed in a meeting.", _id: writtenId(tension), tension: enrichHints(tension) });
       }
 
       case "nestr_get_tension": {
