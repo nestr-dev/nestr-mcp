@@ -65,6 +65,18 @@ describe("proxyAssign on the nest tools", () => {
     expect(properties("nestr_update_nest").proxyAssign.description).toMatch(/null/);
   });
 
+  // The API keeps the nest's owner when they fill the role. An assistant told the first filler
+  // always wins would re-send users to "fix" an assignment that was already what the user chose.
+  it("says the current owner stays when they fill the role, and how to choose a filler", () => {
+    for (const name of ["nestr_update_nest", "nestr_create_nest", "nestr_update_occurrence"]) {
+      const description = properties(name).proxyAssign.description || "";
+      expect(description, name).toMatch(/current owner .* stays when they fill that role/);
+      expect(description, name).toMatch(/otherwise the role's first filler/);
+      expect(description, name).toMatch(/send that person as `users` in the same call/);
+      expect(description, name).not.toMatch(/its users become the role's first filler/);
+    }
+  });
+
   it("the graph tools name the links the server refuses and what to set instead", () => {
     for (const name of ["nestr_add_graph_link", "nestr_remove_graph_link"]) {
       const tool = toolDefinitions.find((t) => { return t.name === name; });
