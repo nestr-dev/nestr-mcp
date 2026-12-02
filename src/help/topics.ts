@@ -37,6 +37,7 @@ The internal topics below are curated MCP-flavoured guidance — tool call patte
 - best-practices: Recommended patterns for working with Nestr
 - doing-work: How work flows from purpose through strategy to execution
 - tension-processing: Listening for, creating, and processing tensions
+- work-requests: What a work request is, where its work and replies live once accepted, and how to tell whether one is waiting on you
 - workspace-setup: Guided setup wizard for new workspaces and circles
 - meetings: Creating and scheduling circle, governance and role meetings, and where a meeting nest belongs
 - scrum: Scrum/Agile workspace app — user stories, sprints, epics, burndown
@@ -2144,6 +2145,47 @@ Agenda items are tensions. Put one on the agenda by setting its meeting field (\
 2. If more than one circle exists and the user has not said which, **ask**. Putting a meeting in the wrong circle puts it in front of the wrong people.
 3. Check the app is on with \`nestr_get_workspace_apps({ workspaceId })\` and look for \`_id: "meetings"\` (titled "Circle Meetings") with \`enabled: true\`. Note the field is \`_id\`, not \`id\`, and the app id is the short \`meetings\` — not the \`circleplus-meetings\` data key the workspace stores internally. Whether tactical and governance meetings are individually enabled is NOT exposed by this endpoint; if you need that distinction, ask the admin. If meetings are off, say so and point the admin at Workspace settings > Applications rather than creating a nest nobody can open.
 4. Report back with a link to the meeting. See \`nestr_help({ topic: "web-app-links" })\` — meetings live on the \`#meetings\` tab of their circle.`,
+
+  "work-requests": `## Work Requests (asking a role for work, and finding the answer)
+
+A work request is a tension with an operational output addressed to a role. It is how one role asks another for information, an action or a project.
+
+### Lifecycle
+
+1. **Requested.** The requester creates a tension, adds a part naming the work, the role it is asked of (\`role\`) and the person (\`users\`), and proposes it.
+2. **Accepted or objected.** The role's filler answers with \`nestr_vote_on_tension\`. The tension's status becomes \`accepted\`, or \`escalated\` when they object.
+3. **The work is created.** On acceptance the output becomes a real item under the receiving role, and the tension completes.
+4. **The work happens there.** Comments, the answer and completion all land on that resulting item. The tension stays behind as the record of what was asked.
+
+So a completed tension with no reply on it does not mean nobody answered. Look at what it created.
+
+### Is this waiting on me? Was my request answered?
+
+Two calls:
+
+1. \`nestr_get_tension_status(nestId, tensionId)\`. Read \`status\`, then \`outputs\`: one entry per created item, with \`_id\`, \`url\`, \`role\`, \`users\`, \`completed\` and \`lastComment\` (author and date of the newest comment, or null).
+2. \`nestr_get_comments(outputs[]._id)\` for the answer itself.
+
+Reading the result:
+
+- \`proposed\`, and you are in \`responses\` with \`none\`: it is waiting on your consent.
+- \`accepted\` with an output that is not completed: the work is open with whoever is in the output's \`users\`.
+- \`accepted\` with a completed output: done. The answer is in the comments on the output; link to \`outputs[].url\`.
+- \`escalated\`: someone objected. The reason is in the comments on the tension.
+
+\`nestr_get_tension\` carries the same \`outputs\`. \`nestr_get_tension_parts\` lists each part once, and an accepted part names what it became in \`createdItemId\` and \`url\`. A created item points back at its request in \`data.enactedFromProposal\`.
+
+### A message that links to a work request is a pointer
+
+A Slack message, an email or a notification about a work request tells you that it exists. It does not tell you its state, and it may be older than the acceptance, the answer or the completion. Nestr holds the state: read the tension status and its outputs before you say anything is waiting, and re-read them each time rather than carrying yesterday's conclusion forward.
+
+### An accepted tension with an empty \`outputs\`
+
+Either the request had no output (it only named a gap), or it was accepted before the link to the created item was recorded. In the second case search the receiving role for the work: \`nestr_search\` with \`in:<roleId>\` and words from the part's title.
+
+### Raising one
+
+See \`nestr_help({ topic: "tension-processing" })\` for creating the tension, adding the part and proposing it. A tension without a part asks nobody for anything.`,
 
   "doing-work": DOING_WORK_INSTRUCTIONS,
 

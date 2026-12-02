@@ -68,7 +68,7 @@ export interface NestrMcpServerConfig {
 }
 
 // Server instructions provide context to AI assistants about what Nestr is and how to use it
-const SERVER_INSTRUCTIONS = `
+export const SERVER_INSTRUCTIONS = `
 # Nestr — Self-Organization Platform
 
 Nestr helps organizations practice role-based self-organization (Holacracy, Sociocracy, Teal, or custom). It distributes authority through roles and circles so decisions happen close to the work, with accountability to organizational purpose.
@@ -83,6 +83,10 @@ Nestr helps organizations practice role-based self-organization (Holacracy, Soci
 4. **Context differentiation** — Process work in the right context: governance (working ON), tactical (working IN), community (being together), personal (inner world).
 5. **Role and Soul** — Distinguish organizational needs from personal needs. Only do work expressed in your role's accountabilities.
 6. **Heartbeats** — Regular governance, tactical, and community meetings with elected facilitators.
+
+## Work Requests
+
+A work request is a tension with an operational output addressed to a role. Once the role's filler accepts it, the work is created under that role and the tension completes. The work and the replies live on that resulting item, not on the tension. A Slack or email message that links to a work request is a pointer; Nestr holds the state. To answer "is this waiting on me?", read \`nestr_get_tension_status\` and follow its \`outputs\`. See \`nestr_help({ topic: "work-requests" })\`.
 
 ## Three Operating Modes
 
