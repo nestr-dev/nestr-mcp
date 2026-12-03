@@ -691,14 +691,32 @@ export interface ActivityItem {
   [key: string]: unknown;
 }
 
+/** An item an accepted work request created under the receiving role. */
+export interface TensionOutput {
+  _id: string;
+  title?: string;
+  url: string;
+  partId: string;
+  role: { _id: string; title: string | null } | null;
+  users: string[];
+  completed: boolean;
+  completedAt: string | null;
+  lastComment: { userId: string | null; createdAt: string | null } | null;
+}
+
 export interface Tension extends Nest {
   status?: "draft" | "proposed" | "accepted" | "escalated";
+  /** Single reads only. Empty until a work request is accepted. */
+  outputs?: TensionOutput[];
 }
 
 export interface TensionPart {
   _id: string;
   title?: string;
   items?: Array<Record<string, unknown>>;
+  /** On an accepted work request: the item this part became. */
+  createdItemId?: string;
+  url?: string;
 }
 
 /** The page GET /nests/:id/activity answers with. */
@@ -725,6 +743,7 @@ export interface TensionStatus {
     response: "none" | "accepted" | "escalated";
     votedAt?: string;
   }>;
+  outputs?: TensionOutput[];
   autoapprove?: string;
 }
 

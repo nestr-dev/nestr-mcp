@@ -187,6 +187,8 @@ nestr_create_tension(salesLeadRoleId, {
 - **accepted**: Resolved, and its changes applied to governance. Apart from the immediate enactment above, resolution comes from the consent votes, in a governance meeting or in the Nestr app, not from \`nestr_update_tension_status\` itself.
 - **escalated**: Someone objected. Requires integration and resubmission.
 
+An accepted work request has moved on: its output became a real item under the receiving role, and the work and the replies live there, not on the tension. \`nestr_get_tension_status\` and \`nestr_get_tension\` name those items in \`outputs\` (id, url, completed, last comment). See \`nestr_help({ topic: "work-requests" })\`.
+
 Use \`nestr_get_tension_status\` to check state and votes. Use \`nestr_update_tension_status\` to advance lifecycle. Use \`nestr_vote_on_tension\` to answer one that is waiting on YOU.
 
 ### Auto-Detection

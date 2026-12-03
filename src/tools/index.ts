@@ -3840,7 +3840,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension",
-    description: "Get a single tension with its current status. Use nestr_get_tension_status for per-user voting details.",
+    description: "Get a single tension with its current status. Use nestr_get_tension_status for per-user voting details. Once a work request is accepted, `outputs` lists the items it created under the receiving role (id, url, role, users, completed, lastComment): the work and the replies live on those items, not on the tension. See nestr_help('work-requests').",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3899,7 +3899,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_parts",
-    description: "Get all parts (proposed changes) of a tension. Review before submitting.",
+    description: "Get all parts (proposed changes) of a tension. Review before submitting. Each part is listed once. On an accepted work request a part carries `createdItemId` and `url`, the item it became; on an enacted governance proposal each item carries `createdItemId`.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4051,7 +4051,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_status",
-    description: "Get detailed tension status with per-user voting responses and timestamps.",
+    description: "Get detailed tension status with per-user voting responses and timestamps. This is the call that answers whether a work request is still waiting: once accepted, `outputs` lists the items it created, each with id, url, role, users, completed and lastComment (author and date of the newest comment). An accepted request with a completed output is done, and the answer is in the comments on that output (nestr_get_comments). See nestr_help('work-requests').",
     inputSchema: {
       type: "object" as const,
       properties: {
