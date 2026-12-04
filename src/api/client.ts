@@ -168,6 +168,28 @@ export function unwrapList<T>(body: MaybeListEnvelope<T> | null | undefined): T[
   return Array.isArray(rows) ? rows : [];
 }
 
+export type ScheduledChangeStatus = "pending" | "applied" | "cancelled" | "failed";
+
+/** A label change on a nest, due on a day. A snooze is one that puts a label back. */
+export interface ScheduledChange {
+  _id: string;
+  nestId: string;
+  op: "addLabel" | "removeLabel";
+  label: string;
+  at: string;
+  status: ScheduledChangeStatus;
+  createdAt: string;
+  appliedAt?: string;
+  error?: string;
+}
+
+/** A row of the Due list: a nest and why it is listed. */
+export type DueRow = Nest & {
+  reason: "overdue" | "due" | "snoozed";
+  date: string;
+  label?: string;
+};
+
 export interface PostsEnvelope {
   status?: string;
   data?: Post[];
@@ -2370,6 +2392,17 @@ export class NestrClient {
     });
   }
 
+  /** Change a personal label's title, colour or whether it can be snoozed. */
+  async updatePersonalLabel(
+    labelId: string,
+    data: { title?: string; color?: string; snoozable?: boolean }
+  ): Promise<Label> {
+    return this.fetch<Label>(`/users/me/labels/${encodeURIComponent(labelId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  }
+
   // ============ LABEL MANAGEMENT ============
 
   /**
@@ -2401,6 +2434,80 @@ export class NestrClient {
    */
   async getDailyPlan(): Promise<Nest[]> {
     return this.fetch<Nest[]>("/users/me/today");
+  }
+
+  // ============ WAITING AND DUE LISTS (requires OAuth token) ============
+
+  /** The Waiting list: nests with the caller's 'waiting' label, snoozed ones left out. */
+  async getWaitingList(): Promise<Nest[]> {
+    return this.fetch<Nest[]>("/users/me/waiting");
+  }
+
+  /**
+   * The Due list: what is overdue, due or snoozed, in display order. Each row is a
+   * nest plus `reason`, `date` and, for a snoozed row, `label`.
+   */
+  async getDueList(): Promise<DueRow[]> {
+    return this.fetch<DueRow[]>("/users/me/due");
+  }
+
+  // ============ SCHEDULED CHANGES (requires OAuth token) ============
+  // A scheduled change puts a label on, or takes it off, a nest on a chosen day.
+  // Snoozing is one of these: the label comes off now and goes back on that day.
+
+  async listScheduledChanges(filters: {
+    nestId?: string;
+    label?: string;
+    status?: ScheduledChangeStatus;
+    before?: string;
+  } = {}): Promise<ScheduledChange[]> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(key, value);
+    }
+    const query = params.toString();
+    const response = await this.fetch<{ data: ScheduledChange[] }>(
+      `/users/me/scheduled-changes${query ? `?${query}` : ""}`
+    );
+    return response.data;
+  }
+
+  async scheduleChange(data: {
+    nestId: string;
+    op: "addLabel" | "removeLabel";
+    label: string;
+    at: string;
+    snooze?: boolean;
+  }): Promise<ScheduledChange> {
+    const response = await this.fetch<{ data: ScheduledChange }>("/users/me/scheduled-changes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return response.data;
+  }
+
+  async updateScheduledChange(changeId: string, at: string): Promise<ScheduledChange> {
+    const response = await this.fetch<{ data: ScheduledChange }>(
+      `/users/me/scheduled-changes/${encodeURIComponent(changeId)}`,
+      { method: "PATCH", body: JSON.stringify({ at }) }
+    );
+    return response.data;
+  }
+
+  async cancelScheduledChange(changeId: string): Promise<ScheduledChange> {
+    const response = await this.fetch<{ data: ScheduledChange }>(
+      `/users/me/scheduled-changes/${encodeURIComponent(changeId)}`,
+      { method: "DELETE" }
+    );
+    return response.data;
+  }
+
+  async applyScheduledChange(changeId: string): Promise<ScheduledChange> {
+    const response = await this.fetch<{ data: ScheduledChange }>(
+      `/users/me/scheduled-changes/${encodeURIComponent(changeId)}/apply`,
+      { method: "POST" }
+    );
+    return response.data;
   }
 
   // ============ REORDER ============
