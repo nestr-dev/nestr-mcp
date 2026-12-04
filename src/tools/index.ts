@@ -4023,14 +4023,14 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_tension_part_child",
-    description: "Take an accountability or domain off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the list again with the item in it (nestr_modify_tension_part).",
+    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the full list again, including that item (nestr_modify_tension_part): a sent list replaces the whole list.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "ID of the circle or role the tension belongs to" },
         tensionId: { type: "string", description: "Tension ID" },
         partId: { type: "string", description: "Part ID" },
-        childId: { type: "string", description: "Child ID to soft-delete" },
+        childId: { type: "string", description: "ID of the child to take off the part" },
       },
       required: ["nestId", "tensionId", "partId", "childId"],
     },
