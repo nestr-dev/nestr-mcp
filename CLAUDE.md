@@ -322,7 +322,15 @@ The server exposes these tools to AI assistants:
 | `nestr_reorder_inbox_item` | `PATCH /users/me/inbox/{id}/reorder/{position}/{relatedId}` (OAuth only) |
 | `nestr_list_personal_labels` | `GET /users/me/labels` (OAuth only) |
 | `nestr_create_personal_label` | `POST /users/me/labels` (OAuth only) |
+| `nestr_update_personal_label` | `PATCH /users/me/labels/{id}` (OAuth only) |
 | `nestr_get_daily_plan` | `GET /users/me/today` (OAuth only) |
+| `nestr_get_waiting_list` | `GET /users/me/waiting` (OAuth only) |
+| `nestr_get_due_list` | `GET /users/me/due` (OAuth only) |
+| `nestr_list_scheduled_changes` | `GET /users/me/scheduled-changes` (OAuth only) |
+| `nestr_schedule_change` | `POST /users/me/scheduled-changes` (OAuth only; with `snooze: true` this is a snooze) |
+| `nestr_update_scheduled_change` | `PATCH /users/me/scheduled-changes/{id}` (OAuth only) |
+| `nestr_apply_scheduled_change` | `POST /users/me/scheduled-changes/{id}/apply` (OAuth only) |
+| `nestr_cancel_scheduled_change` | `DELETE /users/me/scheduled-changes/{id}` (OAuth only) |
 | `nestr_add_to_daily_plan` | `PATCH /nests/{id}/add_label/now` (OAuth only) |
 | `nestr_remove_from_daily_plan` | `PATCH /nests/{id}/remove_label/now` (OAuth only) |
 | `nestr_add_label` | `PATCH /nests/{id}/add_label/{labelId}` |
