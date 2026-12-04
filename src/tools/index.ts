@@ -4023,7 +4023,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_tension_part_child",
-    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the full list again, including that item (nestr_modify_tension_part): a sent list replaces the whole list.",
+    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role or circle when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the full list again, including that item (nestr_modify_tension_part): a sent list replaces the whole list.",
     inputSchema: {
       type: "object" as const,
       properties: {
