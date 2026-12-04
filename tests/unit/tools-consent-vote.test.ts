@@ -112,6 +112,23 @@ describe('nestr_vote_on_tension', () => {
     expect(String(parsed.message)).toMatch(/how the proposal lands for your role/i);
   });
 
+  // The same tool answers a work request, whose real reply belongs on the item
+  // the request creates. The reminder must not pull that reply onto the tension.
+  it('keeps the reply to a work request on the item it creates', async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, voteBody('accepted')));
+    const result = await handleToolCall(client, 'nestr_vote_on_tension', {
+      nestId: 'circle-1',
+      tensionId: 'ten-1',
+      decision: 'accept',
+    });
+    const message = String(parseResult(result.content[0].text).message);
+    expect(message).toMatch(/work request/i);
+    expect(message).toMatch(/item (it|the request) creates/i);
+    const def = toolDefinitions.find((t) => t.name === 'nestr_vote_on_tension');
+    expect(def!.description).toMatch(/work request[^.]*item (it|the request) creates/i);
+    expect(TENSION_PROCESSING_INSTRUCTIONS).toMatch(/work request[^.]*item (it|the request) creates/i);
+  });
+
   it('describes the comment as part of either answer, not only an objection', () => {
     const def = toolDefinitions.find((t) => t.name === 'nestr_vote_on_tension');
     expect(def!.description).toMatch(/whichever way you answer, leave a short comment/i);
