@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { handleToolCall } from "../../src/tools/index.js";
+import { handleToolCall, toolDefinitions } from "../../src/tools/index.js";
 import { NestrClient } from "../../src/api/client.js";
 
 function mockResponse(status: number, body: unknown) {
@@ -245,5 +245,34 @@ describe("nestr_create_tension — endpoint hint enrichment", () => {
     });
     const parsed = parseResult(result.content[0].text);
     expect(parsed.tension).toEqual({ _id: "t-1", title: "x" });
+  });
+});
+
+// A part lists an existing item the proposal removes next to the ones it keeps,
+// told apart only by `removed: true`. Read without that, a role looks as if it
+// still holds what the proposal takes away.
+describe("proposal part tools say how a removal reads", () => {
+  const describing = (name: string) => {
+    const tool = toolDefinitions.find((t) => t.name === name);
+    expect(tool, name).toBeDefined();
+    return tool!.description;
+  };
+
+  it.each(["nestr_get_tension_parts", "nestr_modify_tension_part"])(
+    "%s explains removed: true on a part's lists",
+    (name) => {
+      expect(describing(name)).toMatch(/removed: true/);
+      expect(describing(name)).toMatch(/not one it keeps/);
+    },
+  );
+
+  it("nestr_get_tension_part_children says removals are not listed", () => {
+    expect(describing("nestr_get_tension_part_children")).toMatch(/removes are not listed/);
+    expect(describing("nestr_get_tension_part_children")).toMatch(/nestr_get_tension_changes/);
+  });
+
+  it("nestr_delete_tension_part_child says where the removed item shows", () => {
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/removed: true/);
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/the proposal added is dropped/);
   });
 });

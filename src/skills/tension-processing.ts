@@ -123,7 +123,7 @@ Then identify the **next physical action** — the very next concrete step.
    - **Remove existing item**: Use \`nestr_remove_tension_part\`.
    - **Hold an election** (assign/reconfirm a role's filler for a term): provide \`roleId\` + \`users: ["userId"]\` + optional \`due\` — see Elections below.
 
-3. **Manage children individually** (optional): \`nestr_get_tension_part_children\`, \`nestr_create_tension_part_child\`, \`nestr_update_tension_part_child\`, \`nestr_delete_tension_part_child\`.
+3. **Manage children individually** (optional): \`nestr_get_tension_part_children\`, \`nestr_create_tension_part_child\`, \`nestr_update_tension_part_child\`, \`nestr_delete_tension_part_child\`. On the part itself, an accountability, domain or connector entry with \`removed: true\` is one the proposal removes; the children list leaves those out.
 
 4. **Review changes** with \`nestr_get_tension_changes\`.
 
