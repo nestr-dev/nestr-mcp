@@ -4078,7 +4078,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_vote_on_tension",
-    description: "Record YOUR consent decision on a tension that is open for consent. This is the answer, not the asking: nestr_update_tension_status submits a tension on behalf of whoever raised it, and this answers one as a person or role who was asked. Check nestr_list_tensions_awaiting_consent for what is waiting on you, and read the tension and its parts (nestr_get_tension, nestr_get_tension_parts, nestr_get_tension_changes) before deciding. 'accept' means nothing in the proposal stops your role doing its work; it is not agreement that the proposal is the best idea. 'escalate' is how you object: it means something in the proposal does stop your role, and it ends the consent round, so state the reason in a comment (nestr_add_comment) before or with it. Same verbs as the `nestr tensions vote` CLI command. One decision each, and it cannot be taken back. Auth: the consenter is derived from the bearer token, so this always answers as the calling user and there is no way to answer for anybody else. Use a token that identifies one person; a shared workspace API key identifies no one, so a decision recorded with it is not yours.",
+    description: "Record YOUR consent decision on a tension that is open for consent. This is the answer, not the asking: nestr_update_tension_status submits a tension on behalf of whoever raised it, and this answers one as a person or role who was asked. Check nestr_list_tensions_awaiting_consent for what is waiting on you, and read the tension and its parts (nestr_get_tension, nestr_get_tension_parts, nestr_get_tension_changes) before deciding. 'accept' means nothing in the proposal stops your role doing its work; it is not agreement that the proposal is the best idea. 'escalate' is how you object: it means something in the proposal does stop your role, and it ends the consent round. Whichever way you answer, leave a short comment on the tension (nestr_add_comment) before or with it, saying how the proposal lands for your role and why you answered as you did; an escalation without its reason cannot be integrated. For a work request, keep that comment to why you are or are not taking it on: the reply to the request itself belongs on the item it creates. Same verbs as the `nestr tensions vote` CLI command. One decision each, and it cannot be taken back. Auth: the consenter is derived from the bearer token, so this always answers as the calling user and there is no way to answer for anybody else. Use a token that identifies one person; a shared workspace API key identifies no one, so a decision recorded with it is not yours.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -6283,10 +6283,13 @@ async function _handleToolCall(
           parsed.tensionId,
           parsed.decision === "accept" ? "accepted" : "escalated",
         );
-        // An objection ends the round, so the reason is the part the circle needs
-        // and the part a run is most likely to leave unsaid.
+        // A bare vote says nothing about how the proposal lands for the role, and
+        // the reason is the part a run is most likely to leave unsaid.
         const message = parsed.decision === "accept"
-          ? "Consent recorded. It cannot be taken back."
+          ? "Consent recorded. It cannot be taken back. If you have not already, leave a short "
+            + "comment on the tension saying how the proposal lands for your role and why you accepted. "
+            + "For a work request, keep it to why you are taking it on: the reply to the request itself "
+            + "belongs on the item it creates."
           : "Escalated, so your objection is recorded and the consent round has ended. State the "
             + "reason in a comment on the tension if you have not already, or the circle cannot "
             + "integrate it.";
