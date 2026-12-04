@@ -135,6 +135,16 @@ describe("plan list and scheduled change tools", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    it("refuses snooze with removeLabel before calling the API", async () => {
+      const { out, body } = await call("nestr_schedule_change", {
+        nestId: "n1", op: "removeLabel", label: "now", at: "2030-01-07", snooze: true,
+      });
+      expect(out.isError).toBe(true);
+      expect(body.code).toBe("VALIDATION");
+      expect(body.message).toContain("addLabel");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it("hands back the API's reason for a 400", async () => {
       mockFetch.mockResolvedValueOnce(mockResponse(400, { status: "error", message: "Label is not snoozable" }));
       const { out, body } = await call("nestr_schedule_change", {

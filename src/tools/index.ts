@@ -1192,11 +1192,11 @@ export function addNestUrls<T>(data: T): T {
   return out as T;
 }
 
-// Coerce JSON-stringified arrays/objects before Zod validation.
-// Some MCP clients send array/object params as JSON strings (e.g., "[\"project\"]" instead of ["project"]).
 // A calendar day, as scheduled changes take it. The API decides whether it is far enough ahead.
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use an ISO day, YYYY-MM-DD");
 
+// Coerce JSON-stringified arrays/objects before Zod validation.
+// Some MCP clients send array/object params as JSON strings (e.g., "[\"project\"]" instead of ["project"]).
 const coerceFromJson = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((val) => {
     if (typeof val === 'string') {
@@ -6131,6 +6131,16 @@ async function _handleToolCall(
 
       case "nestr_schedule_change": {
         const parsed = schemas.scheduleChange.parse(args);
+        // Checked here, not with a zod refine: a refined schema has no shape for the advertised-parameter sweep.
+        if (parsed.snooze && parsed.op !== "addLabel") {
+          return formatError({
+            error: true,
+            code: "VALIDATION",
+            message: "snooze only works with op 'addLabel': a snooze takes the label off now and puts it back on the day.",
+            retryable: false,
+            correlationId: getCorrelationId(),
+          });
+        }
         const change = await client.scheduleChange(parsed);
         const message = parsed.snooze
           ? `Snoozed: '${change.label}' is off the nest now and comes back on ${parsed.at}`
