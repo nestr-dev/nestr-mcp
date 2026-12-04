@@ -98,6 +98,25 @@ describe('nestr_vote_on_tension', () => {
     expect(String(parsed.message)).toMatch(/reason|why|comment/i);
   });
 
+  // A silent accept tells the circle nothing about how the proposal lands for the
+  // role, so the reaction is asked for on an accept as well as on an objection.
+  it('asks for a reaction comment after an accept too', async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, voteBody('accepted')));
+    const result = await handleToolCall(client, 'nestr_vote_on_tension', {
+      nestId: 'circle-1',
+      tensionId: 'ten-1',
+      decision: 'accept',
+    });
+    const parsed = parseResult(result.content[0].text);
+    expect(String(parsed.message)).toMatch(/comment/i);
+    expect(String(parsed.message)).toMatch(/how the proposal lands for your role/i);
+  });
+
+  it('describes the comment as part of either answer, not only an objection', () => {
+    const def = toolDefinitions.find((t) => t.name === 'nestr_vote_on_tension');
+    expect(def!.description).toMatch(/whichever way you answer, leave a short comment/i);
+  });
+
   it('refuses a decision that is neither answer, without calling the API', async () => {
     const result = await handleToolCall(client, 'nestr_vote_on_tension', {
       nestId: 'circle-1',
@@ -179,5 +198,12 @@ describe('the lifecycle tool points at the new one', () => {
 
   it('the tension-processing skill says how to answer a consent request', () => {
     expect(TENSION_PROCESSING_INSTRUCTIONS).toContain('nestr_vote_on_tension');
+  });
+
+  // It asked for a comment only on an escalation, which read as permission to
+  // accept in silence.
+  it('the skill asks for a comment on either answer', () => {
+    expect(TENSION_PROCESSING_INSTRUCTIONS).toMatch(/whichever way you answer, leave a short comment/i);
+    expect(TENSION_PROCESSING_INSTRUCTIONS).not.toContain('When you escalate, say why in a comment');
   });
 });
