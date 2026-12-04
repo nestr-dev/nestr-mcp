@@ -278,3 +278,24 @@ describe("proposal part tools say how a removal reads", () => {
     expect(describing("nestr_delete_tension_part_child")).toMatch(/send the full list again, including that item/);
   });
 });
+
+// The result is what the model reads after the call, so it says the same as the description.
+describe("nestr_delete_tension_part_child result", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("says where a removed existing item shows, not that it was soft-deleted", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse(200, { status: "success", data: {} })));
+    const client = new NestrClient({ apiKey: "test-token", baseUrl: "https://api.test.io/api" });
+
+    const result = await handleToolCall(client, "nestr_delete_tension_part_child", {
+      nestId: "circle-1", tensionId: "ten-1", partId: "part-1", childId: "child-1",
+    });
+
+    const { message } = parseResult(result.content[0].text as string) as { message: string };
+    expect(message).toMatch(/child-1/);
+    expect(message).toMatch(/removed: true/);
+    expect(message).not.toMatch(/soft-deleted/);
+  });
+});

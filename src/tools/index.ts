@@ -2168,7 +2168,7 @@ export const schemas = {
     nestId: z.string().describe("ID of the circle or role the tension belongs to"),
     tensionId: z.string().describe("Tension ID"),
     partId: z.string().describe("Part ID"),
-    childId: z.string().describe("Child ID to soft-delete (will remove the original accountability/domain when enacted)"),
+    childId: z.string().describe("ID of the child to take off the part (an existing accountability, domain or connector is removed when the proposal is enacted)"),
   }),
 
   getTensionChanges: z.object({
@@ -6238,7 +6238,7 @@ async function _handleToolCall(
           parsed.partId,
           parsed.childId
         );
-        return formatResult({ message: `Child ${parsed.childId} soft-deleted successfully` });
+        return formatResult({ message: `Child ${parsed.childId} taken off the part. If it exists on the live item it is now proposed for removal and shows on the part with removed: true; one the proposal added is dropped.` });
       }
 
       case "nestr_get_tension_changes": {
