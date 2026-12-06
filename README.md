@@ -123,6 +123,7 @@ Ask your AI assistant things like:
 | `nestr_list_circles` | List organizational circles |
 | `nestr_get_circle` | Get circle details |
 | `nestr_get_circle_roles` | Get roles in a circle with accountabilities and domains |
+| `nestr_get_nest_members` | Members of a nest: for a circle its circle members and head count, otherwise the people assigned |
 | `nestr_list_roles` | List all roles |
 | `nestr_list_users` | List workspace members (filter by user label) |
 | `nestr_get_user` | Get user details |

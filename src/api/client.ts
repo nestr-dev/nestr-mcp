@@ -1857,6 +1857,30 @@ export class NestrClient {
     );
   }
 
+  // The members of a nest. The API decides what that means by the nest's label:
+  // a circle answers with its circle members, any other nest with the people it
+  // is assigned to. meta.source in the response says which.
+  async getNestMembers(
+    nestId: string,
+    options?: {
+      includeSubCircles?: boolean;
+      includeSuspended?: boolean;
+      limit?: number;
+      after?: string;
+    }
+  ): Promise<User[]> {
+    const params = new URLSearchParams();
+    if (options?.includeSubCircles) params.set("includeSubCircles", "true");
+    if (options?.includeSuspended) params.set("includeSuspended", "true");
+    if (options?.limit) params.set("limit", options.limit.toString());
+    if (options?.after) params.set("after", options.after);
+
+    const query = params.toString();
+    return this.fetch<User[]>(
+      `/nests/${encodeURIComponent(nestId)}/members${query ? `?${query}` : ""}`
+    );
+  }
+
   async listRoles(
     workspaceId: string,
     options?: NestrReadOptions
