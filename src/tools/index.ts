@@ -3713,7 +3713,7 @@ export const toolDefinitions = [
   // Waiting and Due lists (require OAuth token)
   {
     name: "nestr_get_waiting_list",
-    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting. Spans all workspaces, at most 500. An item the user snoozed is left out until its day. Put an item on the list with nestr_add_label and labelId 'waiting'. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and the open governance proposals they sent. Spans all workspaces, at most 500. An item the user snoozed is left out until its day. Put an item on the list with nestr_add_label and labelId 'waiting'. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {},
