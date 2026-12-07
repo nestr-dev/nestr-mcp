@@ -1385,7 +1385,7 @@ In the web app the Focus panel holds three personal lists. Each has its own tool
 | List | What is on it | Read it | Change it |
 |------|---------------|---------|-----------|
 | **Today** (the daily plan) | What the user chose to do today: the personal \`now\` label | \`nestr_get_daily_plan\` | \`nestr_add_to_daily_plan\`, \`nestr_remove_from_daily_plan\` |
-| **Waiting** | What the user is waiting on someone else for: open items with the personal \`waiting\` label, plus their own open projects with status Waiting and the open governance proposals they sent | \`nestr_get_waiting_list\` | \`nestr_add_label\` / \`nestr_remove_label\` with labelId \`waiting\` |
+| **Waiting** | What the user is waiting on someone else for: open items with the personal \`waiting\` label, plus their own open projects with status Waiting and their open governance proposals that have been sent (by assignment, not by who created them) | \`nestr_get_waiting_list\` | \`nestr_add_label\` / \`nestr_remove_label\` with labelId \`waiting\` |
 | **Due** | Everything with a date: overdue, due, and snoozed items with the day they come back | \`nestr_get_due_list\` | Not edited directly. It follows due dates and snoozes |
 
 **The rules that keep the three apart:**
