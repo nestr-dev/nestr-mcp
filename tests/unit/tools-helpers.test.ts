@@ -855,6 +855,12 @@ describe("commentPlacementNote", () => {
 });
 
 describe("nextCursorOf", () => {
+  it("reads the `after` cursor when asked, and not the other direction's", () => {
+    const link = "https://app.nestr.io/api/nests/n1/members?limit=2&after=u2";
+    expect(nextCursorOf(link, "after")).toBe("u2");
+    expect(nextCursorOf(link)).toBeNull();
+  });
+
   it("reads the before cursor out of a paging link", () => {
     expect(nextCursorOf("https://app.nestr.io/api/nests/n1/activity?limit=2&before=eyJkIjoiMjAyNiJ9")).toBe("eyJkIjoiMjAyNiJ9");
   });

@@ -1679,7 +1679,7 @@ export const schemas = {
     includeSubCircles: z.boolean().optional().describe("For a circle: also count everyone filling a role anywhere beneath it, sub-circles included."),
     includeSuspended: z.boolean().optional().describe("Include members suspended in the workspace. Default false."),
     limit: z.number().optional().describe("Page size, default 200, maximum 500. meta.total is always the full count, whatever you pass."),
-    after: z.string().optional().describe("Cursor: the `after` value from links.next of the previous page."),
+    after: z.string().optional().describe("Cursor: `next_cursor` from the previous page. It is null on the last page."),
   }),
 
   listRoles: z.object({
@@ -2817,7 +2817,7 @@ export const toolDefinitions = [
         includeSubCircles: { type: "boolean", description: "For a circle: also count everyone filling a role anywhere beneath it, sub-circles included." },
         includeSuspended: { type: "boolean", description: "Include members suspended in the workspace. Default false." },
         limit: { type: "number", description: "Page size, default 200, maximum 500. meta.total is always the full count, whatever you pass." },
-        after: { type: "string", description: "Cursor: the `after` value from links.next of the previous page." },
+        after: { type: "string", description: "Cursor: `next_cursor` from the previous page. It is null on the last page." },
       },
       required: ["nestId"],
     },
@@ -5347,7 +5347,12 @@ async function _handleToolCall(
           limit: parsed.limit,
           after: parsed.after,
         });
-        return formatResult(compactResponse(members, "user"));
+        // next_cursor is the value to pass back as `after`, as nestr_get_nest_activity
+        // hands one back for `before`: the model never has to take a URL apart.
+        return formatResult({
+          ...(compactResponse(members, "user") as object),
+          next_cursor: nextCursorOf(members.links?.next, "after"),
+        });
       }
 
       case "nestr_list_roles": {
@@ -6954,13 +6959,15 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * The `before` cursor out of a paging link, or null when there is no next page.
+ * The cursor out of a paging link, or null when there is no next page. Which
+ * parameter carries it depends on the direction the route pages in: `before`
+ * for a newest-first feed, `after` for a list read front to back.
  * The base lets a relative link parse too; it is ignored for an absolute one.
  */
-export function nextCursorOf(nextLink: string | undefined): string | null {
+export function nextCursorOf(nextLink: string | undefined, param: "before" | "after" = "before"): string | null {
   if (!nextLink) return null;
   try {
-    return new URL(nextLink, "http://localhost").searchParams.get("before");
+    return new URL(nextLink, "http://localhost").searchParams.get(param);
   } catch {
     return null;
   }

@@ -10,9 +10,11 @@ import { NestrClient } from "../../src/api/client.js";
 describe("nestr_get_nest_members", () => {
   let lastUrl: string;
   let client: NestrClient;
+  let nextLink: string | undefined;
 
   beforeEach(() => {
     lastUrl = "";
+    nextLink = undefined;
     const body = {
       status: "success",
       meta: { source: "circle", total: 2, limit: 200, count: 2, has_more: false, includeSubCircles: false },
@@ -23,7 +25,7 @@ describe("nestr_get_nest_members", () => {
     };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       lastUrl = url;
-      return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+      return { ok: true, status: 200, text: async () => JSON.stringify(nextLink ? { ...body, links: { next: nextLink } } : body) };
     }));
     client = new NestrClient({ apiKey: "t", baseUrl: "https://api.test.io/api" });
   });
@@ -56,6 +58,17 @@ describe("nestr_get_nest_members", () => {
     expect(result.meta.source).toBe("circle");
     expect(result.data.map((user: { profile: { fullName: string } }) => user.profile.fullName))
       .toEqual(["First Member", "Second Member"]);
+  });
+
+  // The route pages with `after`. The tool hands the value back ready to use,
+  // as the activity tool does for `before`, so nobody has to take a URL apart.
+  it("hands back the cursor for the next page, and null on the last one", async () => {
+    expect((await call({ nestId: "circle-1" })).next_cursor).toBeNull();
+    nextLink = "https://api.test.io/api/nests/circle-1/members?limit=2&after=u2";
+    const page = await call({ nestId: "circle-1", limit: 2 });
+    expect(page.next_cursor).toBe("u2");
+    expect(page.meta.total).toBe(2);
+    expect(page.data).toHaveLength(2);
   });
 
   it("refuses a call without a nest", async () => {
