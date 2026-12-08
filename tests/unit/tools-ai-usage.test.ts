@@ -47,6 +47,12 @@ describe("nestr_get_ai_usage", () => {
     expect(urls[0].search).toBe("?month=2026-02&roleId=r9");
   });
 
+  it("passes circleId through, without the own-roles filter", async () => {
+    const urls = stubApi([]);
+    await call({ workspaceId: "ws2", circleId: "c1" });
+    expect(urls[0].search).toBe("?circleId=c1");
+  });
+
   it("asks which workspace when the caller has several", async () => {
     stubApi(["ws1", "ws2"]);
     const result = await call({});
@@ -76,5 +82,6 @@ describe("nestr_get_ai_usage", () => {
     expect(READONLY_TOOL_NAMES.has("nestr_get_ai_usage")).toBe(true);
     expect(tool.description).toMatch(/read-only/i);
     expect(tool.description).toMatch(/lag/i);
+    expect(tool.description).toContain("share is always aiTokens divided by workspaceTotal.aiTokens");
   });
 });
