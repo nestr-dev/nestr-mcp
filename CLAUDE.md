@@ -291,6 +291,7 @@ The server exposes these tools to AI assistants:
 | `nestr_list_circles` | `GET /workspaces/{id}/circles` |
 | `nestr_get_circle` | `GET /workspaces/{id}/circles/{cid}` |
 | `nestr_get_circle_roles` | `GET /workspaces/{id}/circles/{cid}/roles` |
+| `nestr_get_ai_usage` | `GET /workspaces/{id}/ai-usage` (`mine=true` without a roleId) |
 | `nestr_get_nest_members` | `GET /nests/{id}/members` (a circle answers with its circle members) |
 | `nestr_list_roles` | `GET /workspaces/{id}/roles` |
 | `nestr_list_users` | `GET /workspaces/{id}/users` (`label` filters by user label) |

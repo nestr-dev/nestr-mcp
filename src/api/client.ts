@@ -830,6 +830,8 @@ export function planRequiredHint(body: unknown): string {
 }
 
 export class NestrApiError extends Error {
+  /** The `code` field of the API's error body, when it sends one. */
+  public apiCode?: string;
   public code: ErrorCode;
   public hint?: string;
   public retryable: boolean;
@@ -1048,6 +1050,7 @@ export class NestrClient {
       const error = new NestrApiError(errorMessage, response.status, endpoint, {
         flow: this.flow,
       });
+      error.apiCode = (errorBody as { code?: string } | undefined)?.code;
 
       // Set hints based on inferred error code
       switch (error.code) {
@@ -1897,6 +1900,22 @@ export class NestrClient {
     const query = params.toString();
     return this.fetch<NestMembersEnvelope>(
       `/nests/${encodeURIComponent(nestId)}/members${query ? `?${query}` : ""}`
+    );
+  }
+
+  // AI usage per role for one month. `mine` limits it to the roles the calling
+  // agent fills.
+  async getAiUsage(
+    workspaceId: string,
+    options?: { month?: string; roleId?: string; mine?: boolean }
+  ): Promise<unknown> {
+    const params = new URLSearchParams();
+    if (options?.month) params.set("month", options.month);
+    if (options?.roleId) params.set("roleId", options.roleId);
+    if (options?.mine) params.set("mine", "true");
+    const query = params.toString();
+    return this.fetch<unknown>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/ai-usage${query ? `?${query}` : ""}`
     );
   }
 
