@@ -5384,7 +5384,7 @@ async function _handleToolCall(
         } catch (error) {
           // The route names its refusals. Keep that name, and do not let a word
           // in a role title read as a plan or app error.
-          if (error instanceof NestrApiError && error.apiCode) {
+          if (error instanceof NestrApiError && error.status === 403 && error.apiCode) {
             return formatError({
               ...error.toToolError(),
               code: "AUTH_SCOPE_INSUFFICIENT",

@@ -7,12 +7,12 @@ import { NestrClient } from "../../src/api/client.js";
 
 const usage = { status: "success", data: { month: "2026-03", roles: [{ roleId: "r1", aiTokens: 12 }] } };
 
-function stubApi(workspaces: string[], refusal?: { code: string; message: string }) {
+function stubApi(workspaces: string[], refusal?: { code: string; message: string }, refusalStatus = 403) {
   const urls: URL[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     urls.push(new URL(url));
     const isUsage = url.includes("/ai-usage");
-    const status = isUsage && refusal ? 403 : 200;
+    const status = isUsage && refusal ? refusalStatus : 200;
     let body: unknown = { status: "success", data: workspaces.map((_id) => ({ _id })) };
     if (isUsage) body = refusal ? { status: "error", ...refusal } : usage;
     return { ok: status === 200, status, headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body };
@@ -63,6 +63,12 @@ describe("nestr_get_ai_usage", () => {
     const result = await call({});
     expect(result.code).toBe("AUTH_SCOPE_INSUFFICIENT");
     expect(result.message).toBe(`${code}: ${message}`);
+  });
+
+  it("does not report a bad month as a rights problem", async () => {
+    stubApi(["ws1"], { code: "invalid_month", message: "month must look like 2026-01" }, 422);
+    const result = await call({ month: "March" });
+    expect(result.code).toBe("VALIDATION");
   });
 
   it("is listed as read-only and says numbers can lag", () => {
