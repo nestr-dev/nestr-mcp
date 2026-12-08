@@ -47,6 +47,12 @@ describe("nestr_get_ai_usage", () => {
     expect(urls[0].search).toBe("?month=2026-02&roleId=r9");
   });
 
+  it("passes circleId through, without the own-roles filter", async () => {
+    const urls = stubApi([]);
+    await call({ workspaceId: "ws2", circleId: "c1" });
+    expect(urls[0].search).toBe("?circleId=c1");
+  });
+
   it("asks which workspace when the caller has several", async () => {
     stubApi(["ws1", "ws2"]);
     const result = await call({});
