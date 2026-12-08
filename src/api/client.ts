@@ -1907,11 +1907,12 @@ export class NestrClient {
   // agent fills.
   async getAiUsage(
     workspaceId: string,
-    options?: { month?: string; roleId?: string; mine?: boolean }
+    options?: { month?: string; roleId?: string; circleId?: string; mine?: boolean }
   ): Promise<unknown> {
     const params = new URLSearchParams();
     if (options?.month) params.set("month", options.month);
     if (options?.roleId) params.set("roleId", options.roleId);
+    if (options?.circleId) params.set("circleId", options.circleId);
     if (options?.mine) params.set("mine", "true");
     const query = params.toString();
     return this.fetch<unknown>(

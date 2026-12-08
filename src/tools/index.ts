@@ -1678,6 +1678,7 @@ export const schemas = {
     workspaceId: z.string().optional().describe("Workspace ID. Only needed when you can reach more than one workspace."),
     month: z.string().optional().describe("Calendar month as YYYY-MM (UTC). Default: the current month."),
     roleId: z.string().optional().describe("Another role to read, if you may. Default: the role(s) you fill."),
+    circleId: z.string().optional().describe("Roles of this circle and its sub-circles, with the circle total and its share of the workspace, if you may. Not together with roleId."),
   }),
 
   getNestMembers: z.object({
@@ -2815,13 +2816,14 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_ai_usage",
-    description: "How much AI budget has my role used this month, and how fast? Read-only. With no argument: the role(s) you fill, this month. Amounts are AI tokens, the credit unit (1000 per US dollar); inputLlmTokens and outputLlmTokens are model token counts, a different thing. Each role has a per-day series; compare it with daysElapsed and daysInMonth to judge pace. Numbers can lag: a run counts only when it finishes. roles + otherRoles + noRole + beforeTracking = workspaceTotal, and runs from before perRoleCompleteFrom are not split by role. Circle admins may pass the roleId of a role in their circle.",
+    description: "How much AI budget has my role used this month, and how fast? Read-only. With no argument: the role(s) you fill, this month. Amounts are AI tokens, the credit unit (1000 per US dollar); inputLlmTokens and outputLlmTokens are model token counts, a different thing. Each role has a per-day series; compare it with daysElapsed and daysInMonth to judge pace. Numbers can lag: a run counts only when it finishes. roles + otherRoles + noRole + beforeTracking = workspaceTotal, and runs from before perRoleCompleteFrom are not split by role. perDay is the workspace total per day. Circle admins may pass the roleId of a role in their circle, or the circleId of the circle to read all its roles: circle then holds the total, shareOfWorkspace (0 to 1) and a per-day series.",
     inputSchema: {
       type: "object" as const,
       properties: {
         workspaceId: { type: "string", description: "Workspace ID. Only needed when you can reach more than one workspace." },
         month: { type: "string", description: "Calendar month as YYYY-MM (UTC). Default: the current month." },
         roleId: { type: "string", description: "Another role to read, if you may. Default: the role(s) you fill." },
+        circleId: { type: "string", description: "Roles of this circle and its sub-circles, with the circle total and its share of the workspace, if you may. Not together with roleId." },
       },
     },
     ...readOnly,
@@ -5379,7 +5381,8 @@ async function _handleToolCall(
           return formatResult(await client.getAiUsage(workspaceId, {
             month: parsed.month,
             roleId: parsed.roleId,
-            mine: !parsed.roleId,
+            circleId: parsed.circleId,
+            mine: !parsed.roleId && !parsed.circleId,
           }));
         } catch (error) {
           // The route names its refusals. Keep that name, and do not let a word
