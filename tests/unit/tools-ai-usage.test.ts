@@ -82,5 +82,6 @@ describe("nestr_get_ai_usage", () => {
     expect(READONLY_TOOL_NAMES.has("nestr_get_ai_usage")).toBe(true);
     expect(tool.description).toMatch(/read-only/i);
     expect(tool.description).toMatch(/lag/i);
+    expect(tool.description).toContain("share is always aiTokens divided by workspaceTotal.aiTokens");
   });
 });
