@@ -267,7 +267,7 @@ These are used when running the HTTP server for hosted deployments:
 | `NESTR_OAUTH_CLIENT_ID` | OAuth client ID for hosted OAuth flow | - |
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret | - |
 | `OAUTH_ENCRYPTION_KEY` | 32-byte base64 key for encrypting OAuth sessions at rest | - |
-| `TRUST_PROXY_HOPS` | Number of reverse proxies in front of the server. Sets Express `trust proxy`, which decides the client IP used for rate limiting: it skips this many hops from the right of `X-Forwarded-For`. Must equal the real number of proxies, since a higher value lets clients choose their own IP. Non-negative integer only; anything else logs a warning and uses `1`. | `1` |
+| `TRUST_PROXY_HOPS` | Number of reverse proxies in front of the server. Sets Express `trust proxy`, which decides the client IP used for rate limiting: the `X-Forwarded-For` entry this many places from the right (`1` = the rightmost). Must equal the real number of proxies, since a higher value lets clients choose their own IP. Non-negative integer only; anything else logs a warning and uses `1`. | `1` |
 | `GTM_ID` | Google Tag Manager container ID for landing page | - |
 
 ### Analytics (Optional)

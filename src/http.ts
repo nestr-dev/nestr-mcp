@@ -103,8 +103,8 @@ const DEFAULT_TRUST_PROXY_HOPS = 1;
 
 /**
  * Number of reverse proxies in front of the server, from TRUST_PROXY_HOPS.
- * Express takes req.ip (and so the rate-limit key) from X-Forwarded-For,
- * skipping this many hops from the right. It must match the real number of
+ * Express takes req.ip (and so the rate-limit key) from the X-Forwarded-For
+ * entry this many places from the right (1 = the rightmost). It must match the real number of
  * proxies: a higher value lets a client choose its own IP by sending XFF.
  * Only a non-negative integer is accepted; `true` (trust every hop) never is.
  */
