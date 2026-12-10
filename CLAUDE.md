@@ -85,6 +85,7 @@ tests/
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret (for registered clients) | No |
 | `MCP_RESOURCE_URL` | MCP resource identifier (default: `https://mcp.nestr.io/mcp`) | No |
 | `PORT` | HTTP server port (default: `3000`) | No (HTTP only) |
+| `TRUST_PROXY_HOPS` | Reverse proxies in front of the server (default: `1`). Sets Express `trust proxy`, so `req.ip` (the rate-limit key) is the address this many hops from the right of `X-Forwarded-For`. Must equal the real proxy count: higher lets clients spoof their IP. Non-negative integer only; anything else warns and uses `1`. | No (HTTP only) |
 | `GTM_ID` or `NESTR_GTM_ID` | Google Tag Manager container ID (e.g., `GTM-XXXXXXX`) | No (HTTP only) |
 | `MCPCAT_PROJECT_ID` | MCPcat project ID for analytics (from [mcpcat.io](https://mcpcat.io)) | No |
 | `MCPCAT_ENABLE_REPLAY` | Enable session replay in MCPcat (default: `false`, only metadata tracked) | No |

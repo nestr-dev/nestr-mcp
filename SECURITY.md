@@ -95,3 +95,7 @@ project; where one exists we lift the floor of the declaring dependency.
   suitable for multiple pods.
 - `helmet` is applied to the HTTP surface, and `express-rate-limit` to the OAuth
   authorize, token and client-registration endpoints.
+- Set `TRUST_PROXY_HOPS` to the number of reverse proxies in front of the server
+  (default `1`). The rate limiter keys on the client IP Express derives from
+  `X-Forwarded-For`; too low a value buckets every user behind the outermost
+  proxy together, too high a value lets clients pick their own IP.

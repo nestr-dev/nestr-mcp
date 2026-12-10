@@ -99,9 +99,31 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => htmlEscapes[char]);
 }
 
+const DEFAULT_TRUST_PROXY_HOPS = 1;
+
+/**
+ * Number of reverse proxies in front of the server, from TRUST_PROXY_HOPS.
+ * Express takes req.ip (and so the rate-limit key) from the X-Forwarded-For
+ * entry this many places from the right (1 = the rightmost). It must match the real number of
+ * proxies: a higher value lets a client choose its own IP by sending XFF.
+ * Only a non-negative integer is accepted; `true` (trust every hop) never is.
+ */
+export function parseTrustProxyHops(raw: string | undefined): number {
+  const value = raw?.trim();
+  if (!value) return DEFAULT_TRUST_PROXY_HOPS;
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    if (Number.isSafeInteger(hops)) return hops;
+  }
+  console.warn(
+    `Invalid TRUST_PROXY_HOPS: ${JSON.stringify(raw)}. Expected a non-negative integer; using ${DEFAULT_TRUST_PROXY_HOPS}.`,
+  );
+  return DEFAULT_TRUST_PROXY_HOPS;
+}
+
 export const app = express();
 
-app.set("trust proxy", 1);
+app.set("trust proxy", parseTrustProxyHops(process.env.TRUST_PROXY_HOPS));
 
 app.use(helmet({
   contentSecurityPolicy: {
