@@ -1674,6 +1674,12 @@ export const schemas = {
     page: z.number().optional().describe("Page number for pagination"),
   }),
 
+  getAiUsage: z.object({
+    workspaceId: z.string().optional().describe("Workspace ID. Only needed when you can reach more than one workspace."),
+    month: z.string().optional().describe("Calendar month as YYYY-MM (UTC). Default: the current month."),
+    roleId: z.string().optional().describe("Another role to read, if you may. Default: the role(s) you fill."),
+  }),
+
   getNestMembers: z.object({
     nestId: z.string().describe("Nest ID: a circle, a role, or any other nest"),
     includeSubCircles: z.boolean().optional().describe("For a circle: also count everyone filling a role anywhere beneath it, sub-circles included."),
@@ -2804,6 +2810,19 @@ export const toolDefinitions = [
         stripDescription: { type: "boolean", description: STRIP_DESCRIPTION },
       },
       required: ["workspaceId", "circleId"],
+    },
+    ...readOnly,
+  },
+  {
+    name: "nestr_get_ai_usage",
+    description: "How much AI budget has my role used this month, and how fast? Read-only. With no argument: the role(s) you fill, this month. Amounts are AI tokens, the credit unit (1000 per US dollar); inputLlmTokens and outputLlmTokens are model token counts, a different thing. Each role has a per-day series; compare it with daysElapsed and daysInMonth to judge pace. Numbers can lag: a run counts only when it finishes. roles + otherRoles + noRole + beforeTracking = workspaceTotal, and runs from before perRoleCompleteFrom are not split by role. Circle admins may pass the roleId of a role in their circle.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: "Workspace ID. Only needed when you can reach more than one workspace." },
+        month: { type: "string", description: "Calendar month as YYYY-MM (UTC). Default: the current month." },
+        roleId: { type: "string", description: "Another role to read, if you may. Default: the role(s) you fill." },
+      },
     },
     ...readOnly,
   },
@@ -5337,6 +5356,45 @@ async function _handleToolCall(
           { sort: parsed.sort, limit: parsed.limit, page: parsed.page, cleanText: true }
         );
         return formatResult(compactResponse(roles, "role"));
+      }
+
+      case "nestr_get_ai_usage": {
+        const parsed = schemas.getAiUsage.parse(args);
+        let { workspaceId } = parsed;
+        if (!workspaceId) {
+          const workspaces = unwrapList(await client.listWorkspaces({ limit: 2 }));
+          if (workspaces.length !== 1) {
+            return formatError({
+              error: true,
+              code: "VALIDATION",
+              message: "Pass workspaceId: there is not exactly one workspace to choose.",
+              retryable: false,
+              hint: "nestr_list_workspaces gives the ids.",
+              correlationId: getCorrelationId(),
+            });
+          }
+          workspaceId = workspaces[0]._id;
+        }
+        try {
+          return formatResult(await client.getAiUsage(workspaceId, {
+            month: parsed.month,
+            roleId: parsed.roleId,
+            mine: !parsed.roleId,
+          }));
+        } catch (error) {
+          // The route names its refusals. Keep that name, and do not let a word
+          // in a role title read as a plan or app error.
+          if (error instanceof NestrApiError && error.status === 403 && error.apiCode) {
+            return formatError({
+              ...error.toToolError(),
+              code: "AUTH_SCOPE_INSUFFICIENT",
+              message: `${error.apiCode}: ${error.message}`,
+              hint: undefined,
+              retryable: false,
+            });
+          }
+          throw error;
+        }
       }
 
       case "nestr_get_nest_members": {
