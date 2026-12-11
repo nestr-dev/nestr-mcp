@@ -7,7 +7,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { z } from "zod";
-import { NestrApiError, tokenFingerprint, unwrapList, type NestrClient, type Nest, type ToolError, type ErrorCode, type ListEnvelope, type MaybeListEnvelope, type ConnectionListing, type PendingInstructionApproval, type SharedReach } from "../api/client.js";
+import { NestrApiError, tokenFingerprint, unwrapList, type NestrClient, type Nest, type ToolError, type ErrorCode, type ListEnvelope, type MaybeListEnvelope, type PostsEnvelope, type ConnectionListing, type PendingInstructionApproval, type SharedReach } from "../api/client.js";
 import { appResources } from "../apps/index.js";
 import { getCorrelationId } from "../util/request-context.js";
 import { MODEL_IMAGE_MIME_TYPES, isImageMimeType, modelImageMimeType, normalizeMimeType } from "../util/image-types.js";
@@ -52,6 +52,26 @@ function pageSignal(meta: unknown): { hasMore?: boolean; nextPage?: number } {
   const { page, total_pages: totalPages } = meta as { page?: unknown; total_pages?: unknown };
   if (typeof page !== "number" || typeof totalPages !== "number") return {};
   return page < totalPages ? { hasMore: true, nextPage: page + 1 } : { hasMore: false };
+}
+
+// The posts route filters on read state after it pages, so page and total_pages count the
+// unfiltered thread (it flags that with meta.unreadFiltered). Left alone, a walk over the
+// unread comments goes on through pages that filter down to nothing.
+// One read marker per nest splits the list by date, and the route orders newest first for
+// unread and oldest first for read when no sort is given. In that order the matches all
+// come first, so a page shorter than per_page is the last one holding any. In any other
+// order the matches are on later pages or scattered, and only the page count can say stop.
+function commentsPageSignal(
+  comments: PostsEnvelope,
+  asked: { unread?: boolean; sort?: string },
+): { hasMore?: boolean; nextPage?: number } {
+  const signal = pageSignal(comments.meta);
+  if (!signal.hasMore || comments.meta?.unreadFiltered !== true) return signal;
+  const matchesFirstSort = asked.unread ? "-createdAt" : "createdAt";
+  if (asked.sort && asked.sort !== matchesFirstSort) return signal;
+  const perPage = comments.meta.per_page;
+  if (typeof perPage !== "number" || !Array.isArray(comments.data)) return signal;
+  return comments.data.length < perPage ? { hasMore: false } : signal;
 }
 
 // Wrap a compacted response with title and source for the completable list app,
@@ -1750,7 +1770,10 @@ export const schemas = {
   getComments: z.object({
     nestId: z.string().describe("Nest ID to get comments from. Pass a workspace ID to gather communication across the whole workspace (combine with depth='all')."),
     depth: z.union([z.number(), z.literal("all")]).optional().describe("How deep below the context nest to look for comments. 0 (default) returns only comments directly on this nest; N includes comments on descendants up to N levels deep; 'all' includes comments on this nest and every descendant. Use 'all' on a workspace or circle nest to analyse large sets of communication in one call."),
-    unread: z.boolean().optional().describe("true for comments you have not read, false for the ones you have. Omit for all."),
+    unread: z.boolean().optional().describe("true for comments you have not read, false for the ones you have. Omit for all. Looks at top-level comments: a new reply under one you have already read is not returned with true."),
+    limit: z.number().optional().describe("Top-level comments per page, each with its replies nested inside. Default and maximum 50. hasMore and nextPage in the response say whether there is more."),
+    page: z.number().optional().describe("Page number (1-indexed) for pagination"),
+    sort: z.string().optional().describe("Field to order by, - prefix for descending. createdAt runs from oldest to newest, -createdAt returns the newest comments first."),
   }),
 
   getCircle: z.object({
@@ -3121,7 +3144,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_comments",
-    description: "Get comments and discussion history on a nest, including full nested reply threads. By default returns only comments posted directly on the given nest. Widen with depth to also include comments on descendant nests, or pass a workspace/circle nest ID with depth='all' to gather large sets of communication for analysis. Carries an unread_posts hint when you have not read everything; nestr_mark_post_read acknowledges up to a given post, on any nest, not just direct messages.",
+    description: "Get comments and discussion history on a nest, including full nested reply threads. By default returns only comments posted directly on the given nest. Widen with depth to also include comments on descendant nests, or pass a workspace/circle nest ID with depth='all' to gather large sets of communication for analysis. Carries an unread_posts hint when you have not read everything; nestr_mark_post_read acknowledges up to a given post, on any nest, not just direct messages. Returns one page of at most 50 top-level comments, each with its replies nested inside, so a single call may not be the whole thread: hasMore and nextPage in the response say whether there is more, so pass nextPage as page until hasMore is false. Without sort or unread the order is not fixed; sort: createdAt runs from oldest to newest. unread looks at top-level comments, so a new reply under a comment you have already read is not returned with unread: true. To find comments by label or date across a circle, search with type:comment is usually shorter.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3130,7 +3153,10 @@ export const toolDefinitions = [
           oneOf: [{ type: "number" }, { type: "string", enum: ["all"] }],
           description: "How deep below the context nest to look for comments. 0 (default) returns only comments directly on this nest; N includes comments on descendants up to N levels deep; 'all' includes comments on this nest and every descendant.",
         },
-        unread: { type: "boolean", description: "true for comments you have not read, false for the ones you have. Omit for all. Combine with depth to sweep a circle for what you have missed." },
+        unread: { type: "boolean", description: "true for comments you have not read, false for the ones you have. Omit for all. Looks at top-level comments: a new reply under one you have already read is not returned with true. Combine with depth to sweep a circle for what you have missed." },
+        limit: { type: "number", description: "Top-level comments per page, each with its replies nested inside. Default and maximum 50. hasMore and nextPage in the response say whether there is more." },
+        page: { type: "number", description: "Page number (1-indexed). Pass nextPage from the previous response. With unread set, meta counts all comments before that filter, so go by hasMore rather than meta.total_pages." },
+        sort: { type: "string", description: "Field to order by, - prefix for descending. createdAt runs from oldest to newest, -createdAt returns the newest comments first." },
       },
       required: ["nestId"],
     },
@@ -5454,11 +5480,14 @@ async function _handleToolCall(
         const comments = await client.getNestPosts(parsed.nestId, {
           depth: parsed.depth,
           unread: parsed.unread,
+          limit: parsed.limit,
+          page: parsed.page,
+          sort: parsed.sort,
         });
         // enrichHints turns the unread_posts hint's endpoint into a nestr_mark_post_read
         // call. Without it the hint still arrives, but as a raw URL the model has to
         // recognise and hand-assemble.
-        return formatResult(enrichHints(comments));
+        return formatResult({ ...enrichHints(comments), ...commentsPageSignal(comments, parsed) });
       }
 
       case "nestr_get_circle": {
