@@ -729,6 +729,25 @@ export interface NestActivityEnvelope {
   data: ActivityItem[];
 }
 
+/** The page GET /nests/:id/members answers with. */
+export interface NestMembersEnvelope {
+  status: string;
+  meta: {
+    /** Which rule answered: "circle" for a circle's members, "users" for the people the nest is assigned to. */
+    source: string;
+    /** Everyone the pages add up to, not just this page. */
+    total: number;
+    limit: number;
+    count: number;
+    has_more: boolean;
+    /** Present when source is "circle". */
+    includeSubCircles?: boolean;
+  };
+  /** `next` is the request URL with the next page's `after` cursor set. */
+  links?: { next?: string };
+  data: User[];
+}
+
 export interface TensionChange {
   nestId: string | null;
   variable: string;
@@ -1854,6 +1873,30 @@ export class NestrClient {
     const query = params.toString();
     return this.fetch<Role[]>(
       `/workspaces/${workspaceId}/circles/${circleId}/roles${query ? `?${query}` : ""}`
+    );
+  }
+
+  // The members of a nest. The API decides what that means by the nest's label:
+  // a circle answers with its circle members, any other nest with the people it
+  // is assigned to. meta.source in the response says which.
+  async getNestMembers(
+    nestId: string,
+    options?: {
+      includeSubCircles?: boolean;
+      includeSuspended?: boolean;
+      limit?: number;
+      after?: string;
+    }
+  ): Promise<NestMembersEnvelope> {
+    const params = new URLSearchParams();
+    if (options?.includeSubCircles) params.set("includeSubCircles", "true");
+    if (options?.includeSuspended) params.set("includeSuspended", "true");
+    if (options?.limit) params.set("limit", options.limit.toString());
+    if (options?.after) params.set("after", options.after);
+
+    const query = params.toString();
+    return this.fetch<NestMembersEnvelope>(
+      `/nests/${encodeURIComponent(nestId)}/members${query ? `?${query}` : ""}`
     );
   }
 

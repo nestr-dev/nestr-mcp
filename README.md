@@ -123,6 +123,7 @@ Ask your AI assistant things like:
 | `nestr_list_circles` | List organizational circles |
 | `nestr_get_circle` | Get circle details |
 | `nestr_get_circle_roles` | Get roles in a circle with accountabilities and domains |
+| `nestr_get_nest_members` | Members of a nest: for a circle its circle members and head count, otherwise the people assigned |
 | `nestr_list_roles` | List all roles |
 | `nestr_list_users` | List workspace members (filter by user label) |
 | `nestr_get_user` | Get user details |
@@ -266,6 +267,7 @@ These are used when running the HTTP server for hosted deployments:
 | `NESTR_OAUTH_CLIENT_ID` | OAuth client ID for hosted OAuth flow | - |
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret | - |
 | `OAUTH_ENCRYPTION_KEY` | 32-byte base64 key for encrypting OAuth sessions at rest | - |
+| `TRUST_PROXY_HOPS` | Number of reverse proxies in front of the server. Sets Express `trust proxy`, which decides the client IP used for rate limiting: the `X-Forwarded-For` entry this many places from the right (`1` = the rightmost). Must equal the real number of proxies, since a higher value lets clients choose their own IP. Non-negative integer only; anything else logs a warning and uses `1`. | `1` |
 | `GTM_ID` | Google Tag Manager container ID for landing page | - |
 
 ### Analytics (Optional)

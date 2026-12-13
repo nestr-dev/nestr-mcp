@@ -1674,6 +1674,14 @@ export const schemas = {
     page: z.number().optional().describe("Page number for pagination"),
   }),
 
+  getNestMembers: z.object({
+    nestId: z.string().describe("Nest ID: a circle, a role, or any other nest"),
+    includeSubCircles: z.boolean().optional().describe("For a circle: also count everyone filling a role anywhere beneath it, sub-circles included."),
+    includeSuspended: z.boolean().optional().describe("Include members suspended in the workspace. Default false."),
+    limit: z.number().optional().describe("Page size, default 200, maximum 500. meta.total is always the full count, whatever you pass."),
+    after: z.string().optional().describe("Cursor: `next_cursor` from the previous page. It is null on the last page."),
+  }),
+
   listRoles: z.object({
     workspaceId: z.string().describe("Workspace ID"),
     sort: z.string().optional().describe(SORT_DESCRIPTION),
@@ -2796,6 +2804,22 @@ export const toolDefinitions = [
         stripDescription: { type: "boolean", description: STRIP_DESCRIPTION },
       },
       required: ["workspaceId", "circleId"],
+    },
+    ...readOnly,
+  },
+  {
+    name: "nestr_get_nest_members",
+    description: "Who are the members of a circle, and how many are there? Pass the circle's id: the answer is everyone filling a role in the circle plus the lead and rep links of its direct sub-circles, as user objects with names, and meta.total is the head count. This is the tool for \"who is in this circle\" and \"how many people are in this team\": do not derive it from nestr_get_circle_roles, which misses the sub-circle links and counts a person once per role. Set includeSubCircles for everyone working anywhere beneath the circle. For any other nest the members are the people it is assigned to (for a role, its fillers); meta.source says which answer you got, 'circle' or 'users'.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestId: { type: "string", description: "Nest ID: a circle, a role, or any other nest" },
+        includeSubCircles: { type: "boolean", description: "For a circle: also count everyone filling a role anywhere beneath it, sub-circles included." },
+        includeSuspended: { type: "boolean", description: "Include members suspended in the workspace. Default false." },
+        limit: { type: "number", description: "Page size, default 200, maximum 500. meta.total is always the full count, whatever you pass." },
+        after: { type: "string", description: "Cursor: `next_cursor` from the previous page. It is null on the last page." },
+      },
+      required: ["nestId"],
     },
     ...readOnly,
   },
@@ -5315,6 +5339,22 @@ async function _handleToolCall(
         return formatResult(compactResponse(roles, "role"));
       }
 
+      case "nestr_get_nest_members": {
+        const parsed = schemas.getNestMembers.parse(args);
+        const members = await client.getNestMembers(parsed.nestId, {
+          includeSubCircles: parsed.includeSubCircles,
+          includeSuspended: parsed.includeSuspended,
+          limit: parsed.limit,
+          after: parsed.after,
+        });
+        // next_cursor is the value to pass back as `after`, as nestr_get_nest_activity
+        // hands one back for `before`: the model never has to take a URL apart.
+        return formatResult({
+          ...(compactResponse(members, "user") as object),
+          next_cursor: nextCursorOf(members.links?.next, "after"),
+        });
+      }
+
       case "nestr_list_roles": {
         const parsed = schemas.listRoles.parse(args);
         const roles = await client.listRoles(parsed.workspaceId, {
@@ -6919,13 +6959,15 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * The `before` cursor out of a paging link, or null when there is no next page.
+ * The cursor out of a paging link, or null when there is no next page. Which
+ * parameter carries it depends on the direction the route pages in: `before`
+ * for a newest-first feed, `after` for a list read front to back.
  * The base lets a relative link parse too; it is ignored for an absolute one.
  */
-export function nextCursorOf(nextLink: string | undefined): string | null {
+export function nextCursorOf(nextLink: string | undefined, param: "before" | "after" = "before"): string | null {
   if (!nextLink) return null;
   try {
-    return new URL(nextLink, "http://localhost").searchParams.get("before");
+    return new URL(nextLink, "http://localhost").searchParams.get(param);
   } catch {
     return null;
   }
