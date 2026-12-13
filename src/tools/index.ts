@@ -2176,7 +2176,7 @@ export const schemas = {
     nestId: z.string().describe("ID of the circle or role the tension belongs to"),
     tensionId: z.string().describe("Tension ID"),
     partId: z.string().describe("Part ID"),
-    childId: z.string().describe("Child ID to soft-delete (will remove the original accountability/domain when enacted)"),
+    childId: z.string().describe("ID of the child to take off the part (an existing accountability, domain or connector is removed when the proposal is enacted)"),
   }),
 
   getTensionChanges: z.object({
@@ -3923,7 +3923,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_parts",
-    description: "Get all parts (proposed changes) of a tension. Review before submitting. Each part is listed once. On an accepted work request a part carries `createdItemId` and `url`, the item it became; on an enacted governance proposal each item carries `createdItemId`.",
+    description: "Get all parts (proposed changes) of a tension. Review before submitting. Each part is listed once. On an accepted work request a part carries `createdItemId` and `url`, the item it became; on an enacted governance proposal each item carries `createdItemId`. In an item's accountabilities, domains and connectors, an entry with `removed: true` is an existing one the proposal removes, not one it keeps: leave those out when you say what the role will hold.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3964,7 +3964,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_modify_tension_part",
-    description: "Modify an existing proposal part. Each list you send (accountabilities, domains, connectors) replaces only that list: an item you send again is kept, one you leave out of a sent list is proposed for removal, and a list you leave out stays as it is. For individual accountability, domain or connector changes, use the children tools." + writeReturns("part", "part"),
+    description: "Modify an existing proposal part. Each list you send (accountabilities, domains, connectors) replaces only that list: an item you send again is kept, one you leave out of a sent list is proposed for removal, and a list you leave out stays as it is. For individual accountability, domain or connector changes, use the children tools. In the part you get back, an entry with `removed: true` is an existing item the proposal removes, not one it keeps." + writeReturns("part", "part"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4003,7 +4003,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_part_children",
-    description: "List the accountabilities, domains and connectors of a proposal part. Use to review before managing individually.",
+    description: "List the accountabilities, domains and connectors a proposal part keeps or adds. Use to review before managing individually. Existing items the proposal removes are not listed: read those from the part (`removed: true`) or from nestr_get_tension_changes.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4047,14 +4047,14 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_tension_part_child",
-    description: "Soft-delete an accountability or domain from a proposal part. When the proposal is enacted, the original accountability/domain is removed from the role.",
+    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role or circle when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the full list again, including that item (nestr_modify_tension_part): a sent list replaces the whole list.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "ID of the circle or role the tension belongs to" },
         tensionId: { type: "string", description: "Tension ID" },
         partId: { type: "string", description: "Part ID" },
-        childId: { type: "string", description: "Child ID to soft-delete" },
+        childId: { type: "string", description: "ID of the child to take off the part" },
       },
       required: ["nestId", "tensionId", "partId", "childId"],
     },
@@ -6278,7 +6278,7 @@ async function _handleToolCall(
           parsed.partId,
           parsed.childId
         );
-        return formatResult({ message: `Child ${parsed.childId} soft-deleted successfully` });
+        return formatResult({ message: `Child ${parsed.childId} taken off the part. If it exists on the live item it is now proposed for removal and shows on the part with removed: true; one the proposal added is dropped.` });
       }
 
       case "nestr_get_tension_changes": {
