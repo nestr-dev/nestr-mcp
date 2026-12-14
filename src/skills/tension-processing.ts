@@ -19,7 +19,7 @@ Tensions are always sensed by a person or agent first — they begin as a felt e
 
 **Check tensions at natural breakpoints** (assistant and role-filler modes): At session start and after completing work, use \`nestr_list_my_tensions\` and \`nestr_list_tensions_awaiting_consent\`. In assistant mode, present for review. In role-filler mode, process directly.
 
-**Answering a consent request is work, not a formality.** A tension in \`nestr_list_tensions_awaiting_consent\` is a round blocked on you, and it has a deadline: once it passes, silence counts as consent. Read the tension and its parts, then record a decision with \`nestr_vote_on_tension\`: \`accept\` when nothing in the proposal stops your role doing its work, \`escalate\` to object because something in it genuinely does. Accepting is not agreement that the proposal is the best idea available, and withholding it to get a better one is not what the gate is for. When you escalate, say why in a comment, because an escalation ends the round and the circle has to integrate the reason. In assistant mode the decision is the person's to make, so bring them the proposal and your reading of it rather than answering for them.
+**Answering a consent request is work, not a formality.** A tension in \`nestr_list_tensions_awaiting_consent\` is a round blocked on you, and it has a deadline: once it passes, silence counts as consent. Read the tension and its parts, then record a decision with \`nestr_vote_on_tension\`: \`accept\` when nothing in the proposal stops your role doing its work, \`escalate\` to object because something in it genuinely does. Accepting is not agreement that the proposal is the best idea available, and withholding it to get a better one is not what the gate is for. Whichever way you answer, leave a short comment on the tension (\`nestr_add_comment\`) saying how the proposal lands for your role and why you answered as you did, so the circle sees more than a bare vote. For a work request, keep that comment to why you are or are not taking it on: the reply to the request itself belongs on the item it creates. On an escalation the comment is not optional: it ends the round and the circle has to integrate the reason. In assistant mode the decision is the person's to make, so bring them the proposal and your reading of it rather than answering for them.
 
 **Hold each other accountable:** When someone expresses frustration without framing it as a tension, redirect: "Sounds like a tension! Would you like to capture it?"
 
@@ -123,7 +123,7 @@ Then identify the **next physical action** — the very next concrete step.
    - **Remove existing item**: Use \`nestr_remove_tension_part\`.
    - **Hold an election** (assign/reconfirm a role's filler for a term): provide \`roleId\` + \`users: ["userId"]\` + optional \`due\` — see Elections below.
 
-3. **Manage children individually** (optional): \`nestr_get_tension_part_children\`, \`nestr_create_tension_part_child\`, \`nestr_update_tension_part_child\`, \`nestr_delete_tension_part_child\`.
+3. **Manage children individually** (optional): \`nestr_get_tension_part_children\`, \`nestr_create_tension_part_child\`, \`nestr_update_tension_part_child\`, \`nestr_delete_tension_part_child\`. On the part itself, an accountability, domain or connector entry with \`removed: true\` is one the proposal removes; the children list leaves those out.
 
 4. **Review changes** with \`nestr_get_tension_changes\`.
 
@@ -186,6 +186,8 @@ nestr_create_tension(salesLeadRoleId, {
 - **proposed**: Circle members vote. Can retract to \`draft\`. When nobody else would be asked, proposing enacts at once (the response says \`enacted\`): a governance proposal in a single-member circle, or a work request with no output or whose requester is its only assignee.
 - **accepted**: Resolved, and its changes applied to governance. Apart from the immediate enactment above, resolution comes from the consent votes, in a governance meeting or in the Nestr app, not from \`nestr_update_tension_status\` itself.
 - **escalated**: Someone objected. Requires integration and resubmission.
+
+An accepted work request has moved on: its output became a real item under the receiving role, and the work and the replies live there, not on the tension. \`nestr_get_tension_status\` and \`nestr_get_tension\` name those items in \`outputs\` (id, url, completed, last comment). See \`nestr_help({ topic: "work-requests" })\`.
 
 Use \`nestr_get_tension_status\` to check state and votes. Use \`nestr_update_tension_status\` to advance lifecycle. Use \`nestr_vote_on_tension\` to answer one that is waiting on YOU.
 

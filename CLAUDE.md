@@ -85,6 +85,7 @@ tests/
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret (for registered clients) | No |
 | `MCP_RESOURCE_URL` | MCP resource identifier (default: `https://mcp.nestr.io/mcp`) | No |
 | `PORT` | HTTP server port (default: `3000`) | No (HTTP only) |
+| `TRUST_PROXY_HOPS` | Reverse proxies in front of the server (default: `1`). Sets Express `trust proxy`, so `req.ip` (the rate-limit key) is the address this many hops from the right of `X-Forwarded-For`. Must equal the real proxy count: higher lets clients spoof their IP. Non-negative integer only; anything else warns and uses `1`. | No (HTTP only) |
 | `GTM_ID` or `NESTR_GTM_ID` | Google Tag Manager container ID (e.g., `GTM-XXXXXXX`) | No (HTTP only) |
 | `MCPCAT_PROJECT_ID` | MCPcat project ID for analytics (from [mcpcat.io](https://mcpcat.io)) | No |
 | `MCPCAT_ENABLE_REPLAY` | Enable session replay in MCPcat (default: `false`, only metadata tracked) | No |
@@ -291,6 +292,7 @@ The server exposes these tools to AI assistants:
 | `nestr_list_circles` | `GET /workspaces/{id}/circles` |
 | `nestr_get_circle` | `GET /workspaces/{id}/circles/{cid}` |
 | `nestr_get_circle_roles` | `GET /workspaces/{id}/circles/{cid}/roles` |
+| `nestr_get_nest_members` | `GET /nests/{id}/members` (a circle answers with its circle members) |
 | `nestr_list_roles` | `GET /workspaces/{id}/roles` |
 | `nestr_list_users` | `GET /workspaces/{id}/users` (`label` filters by user label) |
 | `nestr_get_user` | `GET /workspaces/{id}/users/{uid}` |
@@ -322,7 +324,15 @@ The server exposes these tools to AI assistants:
 | `nestr_reorder_inbox_item` | `PATCH /users/me/inbox/{id}/reorder/{position}/{relatedId}` (OAuth only) |
 | `nestr_list_personal_labels` | `GET /users/me/labels` (OAuth only) |
 | `nestr_create_personal_label` | `POST /users/me/labels` (OAuth only) |
+| `nestr_update_personal_label` | `PATCH /users/me/labels/{id}` (OAuth only) |
 | `nestr_get_daily_plan` | `GET /users/me/today` (OAuth only) |
+| `nestr_get_waiting_list` | `GET /users/me/waiting` (OAuth only) |
+| `nestr_get_due_list` | `GET /users/me/due` (OAuth only) |
+| `nestr_list_scheduled_changes` | `GET /users/me/scheduled-changes` (OAuth only) |
+| `nestr_schedule_change` | `POST /users/me/scheduled-changes` (OAuth only; with `snooze: true` this is a snooze) |
+| `nestr_update_scheduled_change` | `PATCH /users/me/scheduled-changes/{id}` (OAuth only) |
+| `nestr_apply_scheduled_change` | `POST /users/me/scheduled-changes/{id}/apply` (OAuth only) |
+| `nestr_cancel_scheduled_change` | `DELETE /users/me/scheduled-changes/{id}` (OAuth only) |
 | `nestr_add_to_daily_plan` | `PATCH /nests/{id}/add_label/now` (OAuth only) |
 | `nestr_remove_from_daily_plan` | `PATCH /nests/{id}/remove_label/now` (OAuth only) |
 | `nestr_add_label` | `PATCH /nests/{id}/add_label/{labelId}` |

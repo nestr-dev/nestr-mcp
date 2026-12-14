@@ -123,6 +123,7 @@ Ask your AI assistant things like:
 | `nestr_list_circles` | List organizational circles |
 | `nestr_get_circle` | Get circle details |
 | `nestr_get_circle_roles` | Get roles in a circle with accountabilities and domains |
+| `nestr_get_nest_members` | Members of a nest: for a circle its circle members and head count, otherwise the people assigned |
 | `nestr_list_roles` | List all roles |
 | `nestr_list_users` | List workspace members (filter by user label) |
 | `nestr_get_user` | Get user details |
@@ -198,9 +199,17 @@ Ask your AI assistant things like:
 | `nestr_reorder_inbox` | Reorder inbox items |
 | `nestr_list_personal_labels` | List user's personal labels |
 | `nestr_create_personal_label` | Create a personal label |
+| `nestr_update_personal_label` | Rename, recolor or mark a personal label snoozable |
 | `nestr_get_daily_plan` | Get items marked for today |
 | `nestr_add_to_daily_plan` | Add items to today's focus |
 | `nestr_remove_from_daily_plan` | Remove items from today's focus |
+| `nestr_get_waiting_list` | Get items the user is waiting on others for |
+| `nestr_get_due_list` | Get what is overdue, due or snoozed, by day |
+| `nestr_schedule_change` | Schedule a label change for a later day. This is how to snooze |
+| `nestr_list_scheduled_changes` | List scheduled changes, including what is snoozed |
+| `nestr_update_scheduled_change` | Move a scheduled change (or a snooze) to another day |
+| `nestr_apply_scheduled_change` | Apply a scheduled change now. Ends a snooze |
+| `nestr_cancel_scheduled_change` | Cancel a scheduled change |
 | `nestr_list_my_tensions` | List tensions authored by or assigned to you |
 | `nestr_list_tensions_awaiting_consent` | List governance proposals needing your vote |
 
@@ -266,6 +275,7 @@ These are used when running the HTTP server for hosted deployments:
 | `NESTR_OAUTH_CLIENT_ID` | OAuth client ID for hosted OAuth flow | - |
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret | - |
 | `OAUTH_ENCRYPTION_KEY` | 32-byte base64 key for encrypting OAuth sessions at rest | - |
+| `TRUST_PROXY_HOPS` | Number of reverse proxies in front of the server. Sets Express `trust proxy`, which decides the client IP used for rate limiting: the `X-Forwarded-For` entry this many places from the right (`1` = the rightmost). Must equal the real number of proxies, since a higher value lets clients choose their own IP. Non-negative integer only; anything else logs a warning and uses `1`. | `1` |
 | `GTM_ID` | Google Tag Manager container ID for landing page | - |
 
 ### Analytics (Optional)

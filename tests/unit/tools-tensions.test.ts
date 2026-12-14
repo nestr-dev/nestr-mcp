@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { handleToolCall } from "../../src/tools/index.js";
+import { handleToolCall, toolDefinitions } from "../../src/tools/index.js";
 import { NestrClient } from "../../src/api/client.js";
 
 function mockResponse(status: number, body: unknown) {
@@ -245,5 +245,57 @@ describe("nestr_create_tension — endpoint hint enrichment", () => {
     });
     const parsed = parseResult(result.content[0].text);
     expect(parsed.tension).toEqual({ _id: "t-1", title: "x" });
+  });
+});
+
+// A part lists an existing item the proposal removes next to the ones it keeps,
+// told apart only by `removed: true`. Read without that, a role looks as if it
+// still holds what the proposal takes away.
+describe("proposal part tools say how a removal reads", () => {
+  const describing = (name: string) => {
+    const tool = toolDefinitions.find((t) => t.name === name);
+    expect(tool, name).toBeDefined();
+    return tool!.description;
+  };
+
+  it.each(["nestr_get_tension_parts", "nestr_modify_tension_part"])(
+    "%s explains removed: true on a part's lists",
+    (name) => {
+      expect(describing(name)).toMatch(/removed: true/);
+      expect(describing(name)).toMatch(/not one it keeps/);
+    },
+  );
+
+  it("nestr_get_tension_part_children says removals are not listed", () => {
+    expect(describing("nestr_get_tension_part_children")).toMatch(/removes are not listed/);
+    expect(describing("nestr_get_tension_part_children")).toMatch(/nestr_get_tension_changes/);
+  });
+
+  it("nestr_delete_tension_part_child says where the removed item shows", () => {
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/removed: true/);
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/the proposal added is dropped/);
+    // "Send the list with the item" reads as that item alone, which would drop the rest.
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/send the full list again, including that item/);
+  });
+});
+
+// The result is what the model reads after the call, so it says the same as the description.
+describe("nestr_delete_tension_part_child result", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("says where a removed existing item shows, not that it was soft-deleted", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse(200, { status: "success", data: {} })));
+    const client = new NestrClient({ apiKey: "test-token", baseUrl: "https://api.test.io/api" });
+
+    const result = await handleToolCall(client, "nestr_delete_tension_part_child", {
+      nestId: "circle-1", tensionId: "ten-1", partId: "part-1", childId: "child-1",
+    });
+
+    const { message } = parseResult(result.content[0].text as string) as { message: string };
+    expect(message).toMatch(/child-1/);
+    expect(message).toMatch(/removed: true/);
+    expect(message).not.toMatch(/soft-deleted/);
   });
 });
