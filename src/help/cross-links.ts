@@ -26,6 +26,7 @@ export const TOPIC_TO_ARTICLES: Record<string, string[]> = {
   "scrum": ["scrum-agile-app"],
   "inbox": ["projects-and-todos-creating-tracking-managing-work"],
   "daily-plan": ["projects-and-todos-creating-tracking-managing-work"],
+  "scheduled-changes": ["projects-and-todos-creating-tracking-managing-work"],
   "doing-work": ["projects-and-todos-creating-tracking-managing-work"],
   "notifications": ["chat-channels-and-communication-in-nestr"],
   "authentication": ["nestr-mcp-connect-ai-assistants-to-your-workspace", "using-the-nestr-api"],

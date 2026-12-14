@@ -88,6 +88,10 @@ Nestr helps organizations practice role-based self-organization (Holacracy, Soci
 
 A work request is a tension with an operational output addressed to a role. Once the role's filler accepts it, the work is created under that role and the tension completes. The work and the replies live on that resulting item, not on the tension. A Slack or email message that links to a work request is a pointer; Nestr holds the state. To answer "is this waiting on me?", read \`nestr_get_tension_status\` and follow its \`outputs\`. See \`nestr_help({ topic: "work-requests" })\`.
 
+## Today, Waiting, Due and Snoozing
+
+A user has three personal lists: **Today** (\`nestr_get_daily_plan\`, what they chose to do today), **Waiting** (\`nestr_get_waiting_list\`, what they are waiting on others for) and **Due** (\`nestr_get_due_list\`, what is overdue, due or snoozed). A due date is a real deadline: it never puts an item on Today, and you never move one to hide an item. "Snooze", "not now" and "bring this back later" are a **scheduled change**: \`nestr_schedule_change\` with \`op: "addLabel"\`, the label the item carries (\`now\` or \`waiting\`), an ISO day after today and \`snooze: true\`. To end a snooze early apply it (\`nestr_apply_scheduled_change\`); cancelling leaves the item off its list. See \`nestr_help({ topic: "daily-plan" })\` and \`nestr_help({ topic: "scheduled-changes" })\`.
+
 ## Three Operating Modes
 
 Call \`nestr_get_me\` with \`fullWorkspaces: true\` at session start to establish identity, mode, and accessible workspaces.
