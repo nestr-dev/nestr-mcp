@@ -143,5 +143,9 @@ describe("nestr_help knows the word snooze", () => {
   it("stays quiet on a query that is about something else", () => {
     expect(topicsForQuery("how do I add a custom field")).toEqual([]);
     expect(topicsForQuery("governance proposal")).toEqual([]);
+    // A word matches a token, never a substring of a keyword. "post" inside
+    // "postpone" would otherwise hand every comment question to snoozing.
+    expect(topicsForQuery("post a comment")).toEqual([]);
+    expect(topicsForQuery("posts endpoint")).toEqual([]);
   });
 });
