@@ -6200,8 +6200,8 @@ async function _handleToolCall(
         // compactResponse keeps nest fields only, so put back what makes a row a Due row.
         const compact = compactResponse(rows) as Record<string, unknown>[];
         const items = compact.map((item, index) => {
-          const { reason, date, label } = rows[index];
-          return { ...item, reason, date, ...(label ? { label } : {}) };
+          const { reason, date, label, hasTime } = rows[index];
+          return { ...item, reason, date, ...(label ? { label } : {}), ...(hasTime ? { hasTime } : {}) };
         });
         return formatResult({ title: "Due", count: items.length, items });
       }

@@ -79,6 +79,24 @@ describe("plan list and scheduled change tools", () => {
       expect(body.items[0].title).toBe("Late");
     });
 
+    it("keeps hasTime on a snooze that ends at a chosen time, and in the snoozed marker of a row", async () => {
+      const snoozed = { until: "2030-01-07T14:00:00.000Z", label: "now", hasTime: true };
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok([
+        { _id: "n1", title: "At three", reason: "snoozed", date: snoozed.until, label: "now", hasTime: true, snoozed },
+        { _id: "n2", title: "Back Monday", reason: "snoozed", date: "2030-01-07T00:00:00.000Z", label: "now" },
+      ])));
+      const { body } = await call("nestr_get_due_list");
+      expect(body.items[0]).toMatchObject({ hasTime: true, snoozed });
+      expect(body.items[1]).not.toHaveProperty("hasTime");
+    });
+
+    it("keeps hasTime on the pending changes of a single nest", async () => {
+      const scheduledChanges = [change({ hasTime: true })];
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok({ _id: "n1", title: "At three", scheduledChanges })));
+      const { out } = await call("nestr_get_nest", { nestId: "n1" });
+      expect((out.content[0] as { text: string }).text).toContain('"hasTime": true');
+    });
+
     it("answers an empty list as no items", async () => {
       mockFetch.mockResolvedValueOnce(mockResponse(200, ok([])));
       const { body } = await call("nestr_get_due_list");
