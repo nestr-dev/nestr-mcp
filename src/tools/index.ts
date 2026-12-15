@@ -117,7 +117,7 @@ const COMPACT_FIELDS = {
   // Kept as sent, only when present, minus text tab bodies (see withoutTextTabs). A
   // label's `fields` is its schema, so those rows leave it out. A user row's `fields`
   // are its user-label values (`<labelId>.<code>`), which stay.
-  // `snoozed` ({ until, label }) exists only on a nest the caller snoozed: without it a row
+  // `snoozed` ({ until, label, hasTime? }) exists only on a nest the caller snoozed: without it a row
   // that left the daily plan or the Waiting list cannot say when it comes back.
   nest: ["fields", "snoozed"],
   // Additional fields for roles
@@ -1192,8 +1192,18 @@ export function addNestUrls<T>(data: T): T {
   return out as T;
 }
 
-// A calendar day, as scheduled changes take it. The API decides whether it is far enough ahead.
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use an ISO day, YYYY-MM-DD");
+// When a scheduled change applies: a calendar day, or a date-time. Only the shape is checked here: the API knows the
+// user's time zone, so it reads a time without an offset and decides whether the moment lies far enough ahead.
+const changeMoment = z.string().regex(
+  /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/,
+  "Use an ISO day (YYYY-MM-DD) or a date-time (YYYY-MM-DDTHH:mm, the user's local time)",
+);
+const CHANGE_MOMENT_HELP = "A day (YYYY-MM-DD, after today in the user's time zone) applies at the start of that day. "
+  + "For a time of day send YYYY-MM-DDTHH:mm in the user's own local time, without an offset: Nestr reads it in their "
+  + "time zone, so do not convert it to UTC. Later today is fine, the past is not. Add Z or an offset only for an exact "
+  + "moment that was given with one";
+// "2026-12-16T15:00" as a person reads it.
+const spokenMoment = (at: string) => at.replace("T", " at ");
 
 // Coerce JSON-stringified arrays/objects before Zod validation.
 // Some MCP clients send array/object params as JSON strings (e.g., "[\"project\"]" instead of ["project"]).
@@ -2023,18 +2033,18 @@ export const schemas = {
     nestId: z.string().optional().describe("Only changes on this nest"),
     label: z.string().optional().describe("Only changes for this label, e.g. 'now' or 'waiting'"),
     status: z.enum(["pending", "applied", "cancelled", "failed"]).optional().describe("Defaults to pending"),
-    before: z.string().optional().describe("Only changes before this ISO day (YYYY-MM-DD) or date-time"),
+    before: z.string().optional().describe("Only changes before this ISO day (YYYY-MM-DD) or date-time, which is the user's local time without an offset"),
   }),
   scheduleChange: z.object({
     nestId: z.string().describe("The nest to change"),
-    op: z.enum(["addLabel", "removeLabel"]).describe("What happens on the day: the label goes on, or comes off"),
+    op: z.enum(["addLabel", "removeLabel"]).describe("What happens then: the label goes on, or comes off"),
     label: z.string().describe("The label as the caller names it, e.g. 'now' or 'waiting'"),
-    at: isoDay.describe("The day it applies (YYYY-MM-DD). Must be after today in the user's time zone"),
-    snooze: z.boolean().optional().describe("With addLabel only: also take the label off now, so the nest leaves its list until the day"),
+    at: changeMoment.describe(`When it applies. ${CHANGE_MOMENT_HELP}`),
+    snooze: z.boolean().optional().describe("With addLabel only: also take the label off now, so the nest leaves its list until then"),
   }),
   updateScheduledChange: z.object({
     changeId: z.string().describe("Scheduled change ID"),
-    at: isoDay.describe("The new day (YYYY-MM-DD). Must be after today in the user's time zone"),
+    at: changeMoment.describe(`The new moment. ${CHANGE_MOMENT_HELP}`),
   }),
   cancelScheduledChange: z.object({
     changeId: z.string().describe("Scheduled change ID"),
@@ -3724,7 +3734,7 @@ export const toolDefinitions = [
   // Daily plan (requires OAuth token)
   {
     name: "nestr_get_daily_plan",
-    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue: mention it and offer nestr_get_due_list, do not add those items yourself. Items carry `snoozed` when they are snoozed. To snooze an item off this list until a later day, use nestr_schedule_change. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue: mention it and offer nestr_get_due_list, do not add those items yourself. Items carry `snoozed` when they are snoozed. To snooze an item off this list until later today or until a later day, use nestr_schedule_change. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3737,7 +3747,7 @@ export const toolDefinitions = [
   // Waiting and Due lists (require OAuth token)
   {
     name: "nestr_get_waiting_list",
-    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until its day. Put an item on the list with nestr_add_label and labelId 'waiting'. To snooze an item off this list until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until it comes back. Put an item on the list with nestr_add_label and labelId 'waiting'. To snooze an item off this list until later today or until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3747,39 +3757,39 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_due_list",
-    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date. An item that is both due and snoozed appears twice, once per reason. Use this for 'what is overdue', 'what is coming up' and 'what did I snooze'. To snooze an item off Today or Waiting until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date, with `hasTime` true when it comes back at a chosen time rather than at the start of the day. Dates are UTC: say them in the user's time zone. An item that is both due and snoozed appears twice, once per reason. Use this for 'what is overdue', 'what is coming up' and 'what did I snooze'. To snooze an item off Today or Waiting until later today or until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {},
     },
     ...readOnly,
   },
-  // Scheduled changes: a label goes on or comes off a nest on a chosen day. Snoozing is one of these.
+  // Scheduled changes: a label goes on or comes off a nest on a chosen day or at a chosen time. Snoozing is one of these.
   {
     name: "nestr_list_scheduled_changes",
-    description: "Snoozed items and every other scheduled change the user has, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day. A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed or postponed. Only pending changes unless `status` says otherwise: ask for 'failed' when an item did not come back. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Snoozed items and every other scheduled change the user has, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day or at a chosen time (`hasTime` true). A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed or postponed. Only pending changes unless `status` says otherwise: ask for 'failed' when an item did not come back. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "Only changes on this nest" },
         label: { type: "string", description: "Only changes for this label, e.g. 'now' or 'waiting'" },
         status: { type: "string", enum: ["pending", "applied", "cancelled", "failed"], description: "Defaults to pending" },
-        before: { type: "string", description: "Only changes before this ISO day (YYYY-MM-DD) or date-time" },
+        before: { type: "string", description: "Only changes before this ISO day (YYYY-MM-DD) or date-time, which is the user's local time without an offset" },
       },
     },
     ...readOnly,
   },
   {
     name: "nestr_schedule_change",
-    description: "Snooze an item until a later day, or schedule any other label change on a nest for a later day. To SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day. Use it for 'snooze', 'postpone', 'not now', 'later', 'bring this back on Monday' and 'remind me next week'. Never move a due date to hide an item. Without snooze nothing changes until the day. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snooze an item until a later time or day, or schedule any other label change on a nest for later. To SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day, or at the time, in `at`. Use it for 'snooze', 'postpone', 'not now', 'later', 'bring this back this afternoon', 'on Monday at 9' and 'remind me next week'. Never move a due date to hide an item. Without snooze nothing changes until then. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "The nest to change" },
-        op: { type: "string", enum: ["addLabel", "removeLabel"], description: "What happens on the day: the label goes on, or comes off" },
+        op: { type: "string", enum: ["addLabel", "removeLabel"], description: "What happens then: the label goes on, or comes off" },
         label: { type: "string", description: "The label as the caller names it, e.g. 'now' or 'waiting'" },
-        at: { type: "string", description: "The day it applies (YYYY-MM-DD). Must be after today in the user's time zone" },
-        snooze: { type: "boolean", description: "With addLabel only: also take the label off now, so the nest leaves its list until the day" },
+        at: { type: "string", description: `When it applies. ${CHANGE_MOMENT_HELP}` },
+        snooze: { type: "boolean", description: "With addLabel only: also take the label off now, so the nest leaves its list until then" },
       },
       required: ["nestId", "op", "label", "at"],
     },
@@ -3787,12 +3797,12 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_scheduled_change",
-    description: "Move a pending scheduled change to another day. For a snooze this changes the day the item comes back. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Move a pending scheduled change to another day or time. For a snooze this changes when the item comes back. A day takes off the time it had. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
         changeId: { type: "string", description: "Scheduled change ID" },
-        at: { type: "string", description: "The new day (YYYY-MM-DD). Must be after today in the user's time zone" },
+        at: { type: "string", description: `The new moment. ${CHANGE_MOMENT_HELP}` },
       },
       required: ["changeId", "at"],
     },
@@ -3800,7 +3810,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_apply_scheduled_change",
-    description: "Snoozed item wanted back now: apply a pending scheduled change ahead of its day. For a snooze this ENDS the snooze, so use it for 'unsnooze', 'undo the snooze' and 'bring it back now': the label goes back on and the item returns to its list. Read `status` in the result: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snoozed item wanted back now: apply a pending scheduled change ahead of time. For a snooze this ENDS the snooze, so use it for 'unsnooze', 'undo the snooze' and 'bring it back now': the label goes back on and the item returns to its list. Read `status` in the result: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -6209,15 +6219,15 @@ async function _handleToolCall(
           return formatError({
             error: true,
             code: "VALIDATION",
-            message: "snooze only works with op 'addLabel': a snooze takes the label off now and puts it back on the day.",
+            message: "snooze only works with op 'addLabel': a snooze takes the label off now and puts it back later.",
             retryable: false,
             correlationId: getCorrelationId(),
           });
         }
         const change = await client.scheduleChange(parsed);
         const message = parsed.snooze
-          ? `Snoozed: '${change.label}' is off the nest now and comes back on ${parsed.at}`
-          : `Scheduled for ${parsed.at}`;
+          ? `Snoozed: '${change.label}' is off the nest now and comes back on ${spokenMoment(parsed.at)}`
+          : `Scheduled for ${spokenMoment(parsed.at)}`;
         return formatResult({ message, _id: change._id, change });
       }
 
@@ -6225,7 +6235,7 @@ async function _handleToolCall(
         const parsed = schemas.updateScheduledChange.parse(args);
         return scheduledChangeResult(
           () => client.updateScheduledChange(parsed.changeId, parsed.at),
-          () => `Moved to ${parsed.at}`,
+          () => `Moved to ${spokenMoment(parsed.at)}`,
         );
       }
 

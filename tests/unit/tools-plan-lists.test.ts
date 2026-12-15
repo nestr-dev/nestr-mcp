@@ -117,6 +117,33 @@ describe("plan list and scheduled change tools", () => {
       expect(body.message).toContain("comes back on 2030-01-07");
     });
 
+    it.each([
+      ["2030-01-07T15:00", "2030-01-07 at 15:00"],
+      ["2030-01-07T15:00:30", "2030-01-07 at 15:00:30"],
+      ["2030-01-07T15:00+02:00", "2030-01-07 at 15:00+02:00"],
+      ["2030-01-07T13:00:00.000Z", "2030-01-07 at 13:00:00.000Z"],
+    ])("passes the time %s through as it was given", async (at, spoken) => {
+      mockFetch.mockResolvedValueOnce(mockResponse(201, ok(change({ hasTime: true }))));
+      const { body } = await call("nestr_schedule_change", { nestId: "n1", op: "addLabel", label: "now", at, snooze: true });
+      expect(sent().body.at).toBe(at);
+      expect(body.message).toContain(`comes back on ${spoken}`);
+      expect(body.change.hasTime).toBe(true);
+    });
+
+    it.each([
+      "2030-01-07T15", "2030-01-07T3:00", "2030-01-07T25:00", "2030-01-07 15:00", "15:00", "this afternoon",
+    ])("refuses %s on both writes before calling the API", async (at) => {
+      for (const [name, args] of [
+        ["nestr_schedule_change", { nestId: "n1", op: "addLabel", label: "now", at }],
+        ["nestr_update_scheduled_change", { changeId: "c1", at }],
+      ] as const) {
+        const { out, body } = await call(name, args);
+        expect(out.isError, name).toBe(true);
+        expect(body.code, name).toBe("VALIDATION");
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it("sends no snooze key when none was given", async () => {
       mockFetch.mockResolvedValueOnce(mockResponse(201, ok(change({ op: "removeLabel" }))));
       const { body } = await call("nestr_schedule_change", {
@@ -126,7 +153,7 @@ describe("plan list and scheduled change tools", () => {
       expect(body.message).toBe("Scheduled for 2030-01-07");
     });
 
-    it("refuses a date that is not an ISO day before calling the API", async () => {
+    it("refuses a date that is not an ISO day or date-time before calling the API", async () => {
       const { out, body } = await call("nestr_schedule_change", {
         nestId: "n1", op: "addLabel", label: "now", at: "next monday", snooze: true,
       });
@@ -185,6 +212,13 @@ describe("plan list and scheduled change tools", () => {
       const { body } = await call("nestr_update_scheduled_change", { changeId: "c1", at: "2030-01-14" });
       expect(sent()).toEqual({ url: `${BASE}/users/me/scheduled-changes/c1`, method: "PATCH", body: { at: "2030-01-14" } });
       expect(body.message).toBe("Moved to 2030-01-14");
+    });
+
+    it("moves one to a time", async () => {
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok(change({ hasTime: true }))));
+      const { body } = await call("nestr_update_scheduled_change", { changeId: "c1", at: "2030-01-14T09:30" });
+      expect(sent().body).toEqual({ at: "2030-01-14T09:30" });
+      expect(body.message).toBe("Moved to 2030-01-14 at 09:30");
     });
 
     it("applies one and says the label is back", async () => {
@@ -262,6 +296,20 @@ describe("plan list and scheduled change tools", () => {
     it("names snoozing in every scheduled change tool, so 'snooze' finds them", () => {
       for (const name of scheduled) {
         expect(tool(name).description.toLowerCase(), name).toContain("snooze");
+      }
+    });
+
+    it("tells an agent, wherever it may look, that at takes a local time without an offset", () => {
+      const atOf = (name: string) => (tool(name).inputSchema.properties as Record<string, { description: string }>).at.description;
+      const places = {
+        schedule: atOf("nestr_schedule_change"),
+        move: atOf("nestr_update_scheduled_change"),
+        help: HELP_TOPICS["scheduled-changes"],
+        instructions: SERVER_INSTRUCTIONS,
+      };
+      for (const [place, text] of Object.entries(places)) {
+        expect(text, place).toContain("YYYY-MM-DDTHH:mm");
+        expect(text, place).toContain("without an offset");
       }
     });
 

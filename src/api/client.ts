@@ -170,13 +170,15 @@ export function unwrapList<T>(body: MaybeListEnvelope<T> | null | undefined): T[
 
 export type ScheduledChangeStatus = "pending" | "applied" | "cancelled" | "failed";
 
-/** A label change on a nest, due on a day. A snooze is one that puts a label back. */
+/** A label change on a nest, due on a day or at a time. A snooze is one that puts a label back. */
 export interface ScheduledChange {
   _id: string;
   nestId: string;
   op: "addLabel" | "removeLabel";
   label: string;
   at: string;
+  /** Set when a time was chosen. Absent on a change set for a day, where `at` is the start of that day. */
+  hasTime?: boolean;
   status: ScheduledChangeStatus;
   createdAt: string;
   appliedAt?: string;
@@ -188,6 +190,8 @@ export type DueRow = Nest & {
   reason: "overdue" | "due" | "snoozed";
   date: string;
   label?: string;
+  /** On a snoozed row: the snooze ends at a chosen time rather than at the start of a day. */
+  hasTime?: boolean;
 };
 
 export interface PostsEnvelope {
@@ -2488,15 +2492,15 @@ export class NestrClient {
 
   /**
    * The Due list: what is overdue, due or snoozed, in display order. Each row is a
-   * nest plus `reason`, `date` and, for a snoozed row, `label`.
+   * nest plus `reason`, `date` and, for a snoozed row, `label` and `hasTime`.
    */
   async getDueList(): Promise<DueRow[]> {
     return this.fetch<DueRow[]>("/users/me/due");
   }
 
   // ============ SCHEDULED CHANGES (requires OAuth token) ============
-  // A scheduled change puts a label on, or takes it off, a nest on a chosen day.
-  // Snoozing is one of these: the label comes off now and goes back on that day.
+  // A scheduled change puts a label on, or takes it off, a nest on a chosen day or at a chosen time.
+  // Snoozing is one of these: the label comes off now and goes back on then.
 
   async listScheduledChanges(filters: {
     nestId?: string;

@@ -205,10 +205,10 @@ Ask your AI assistant things like:
 | `nestr_remove_from_daily_plan` | Remove items from today's focus for good (to mean "not today", snooze instead) |
 | `nestr_get_waiting_list` | Get items the user is waiting on others for |
 | `nestr_get_due_list` | Get what is overdue, due or snoozed, by day |
-| `nestr_schedule_change` | Snooze an item until a later day, or schedule any label change for one |
+| `nestr_schedule_change` | Snooze an item until a later day or time, or schedule any label change for one |
 | `nestr_list_scheduled_changes` | Snoozed items and every other scheduled change |
-| `nestr_update_scheduled_change` | Move a scheduled change (or a snooze) to another day |
-| `nestr_apply_scheduled_change` | Snoozed item back now: apply a scheduled change ahead of its day |
+| `nestr_update_scheduled_change` | Move a scheduled change (or a snooze) to another day or time |
+| `nestr_apply_scheduled_change` | Snoozed item back now: apply a scheduled change ahead of time |
 | `nestr_cancel_scheduled_change` | Snoozed item dropped for good: cancel a scheduled change |
 | `nestr_list_my_tensions` | List tensions authored by or assigned to you |
 | `nestr_list_tensions_awaiting_consent` | List governance proposals needing your vote |
