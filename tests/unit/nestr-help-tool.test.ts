@@ -64,6 +64,39 @@ describe("nestr_help tool", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  // Snoozing is a scheduled change, so the topic is called `scheduled-changes`.
+  // An assistant looking for it asked for "snooze", which is neither a topic key
+  // nor an article slug, and read the failure as "Nestr cannot do this".
+  it("resolves topic 'snooze' to the scheduled-changes topic without hitting the network", async () => {
+    const result = await handleToolCall(client, "nestr_help", { topic: "snooze" });
+    expect(result.isError).toBeUndefined();
+    const text = textOf(result);
+    expect(text).toContain('_Resolved as: internal MCP topic "scheduled-changes" (matched "snooze")._');
+    expect(text).toContain("Scheduled Changes (and Snoozing)");
+    expect(text).toContain("`daily-plan`");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("offers the snooze topics alongside article hits in search mode", async () => {
+    const sitemap = `<urlset>
+  <url><loc>https://nestr.io/help/articles/projects-and-todos-creating-tracking-managing-work</loc></url>
+</urlset>`;
+    mockFetch.mockResolvedValue(htmlResponse(sitemap));
+
+    const text = textOf(await handleToolCall(client, "nestr_help", { search: "snooze a todo" }));
+    expect(text).toContain('Internal MCP topics matching "snooze a todo"');
+    expect(text).toContain("`scheduled-changes`");
+  });
+
+  it("names the snooze topics even when no article matches", async () => {
+    const sitemap = `<urlset><url><loc>https://nestr.io/help/articles/x</loc></url></urlset>`;
+    mockFetch.mockResolvedValueOnce(htmlResponse(sitemap));
+
+    const text = textOf(await handleToolCall(client, "nestr_help", { search: "postpone" }));
+    expect(text).toContain("`scheduled-changes`");
+    expect(text).toMatch(/No help articles matched/);
+  });
+
   it("rejects calls with neither topic nor search", async () => {
     const result = await handleToolCall(client, "nestr_help", {});
     // zod refine surfaces as an error response from the tool layer
