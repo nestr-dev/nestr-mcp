@@ -2442,7 +2442,7 @@ const destructive = { annotations: { readOnlyHint: false, destructiveHint: true 
 export const toolDefinitions = [
   {
     name: "nestr_help",
-    description: "Nestr documentation, three modes. (1) Internal topic: `topic` with a curated key (search, labels, nest-model, inbox, daily-plan, notifications, insights, tension-processing, skills, mcp-apps, authentication, scrum, okr, ...); 'topics' lists them all. (2) Help article: `topic` with a slug from nestr.io/help/articles/<slug>; returns markdown plus a numbered list of its images. Images are never attached by default: includeImages:true takes the first maxImages screenshots, imageIndexes:[..] takes chosen ones. Attach when the user wants to see how something looks. (3) Search: `search` with free text, **in English whatever language the conversation is in** — the corpus is English and the index scores slugs and keywords, so a query in another language usually returns nothing; returns ranked matches, each a title and one-line summary, tolerant of typos and synonyms (kanban/sprint to scrum). A topic is tried internally first, then as an article. Every response opens with 'Resolved as:' naming the mode, and topics and articles cross-link. Call before unfamiliar operations. No auth.",
+    description: "Nestr documentation, three modes. (1) Internal topic: `topic` with a curated key (search, labels, nest-model, inbox, daily-plan, notifications, insights, tension-processing, skills, mcp-apps, authentication, scrum, okr, ...); 'topics' lists them all, and a plain word for a capability resolves to the topic that covers it, e.g. 'snooze' to scheduled-changes. (2) Help article: `topic` with a slug from nestr.io/help/articles/<slug>; returns markdown plus a numbered list of its images. Images are never attached by default: includeImages:true takes the first maxImages screenshots, imageIndexes:[..] takes chosen ones. Attach when the user wants to see how something looks. (3) Search: `search` with free text, **in English whatever language the conversation is in** — the corpus is English and the index scores slugs and keywords, so a query in another language usually returns nothing; returns ranked matches, each a title and one-line summary, tolerant of typos and synonyms (kanban/sprint to scrum). A topic is tried internally first, then as an article. Every response opens with 'Resolved as:' naming the mode, and topics and articles cross-link. Call before unfamiliar operations. No auth.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3724,7 +3724,7 @@ export const toolDefinitions = [
   // Daily plan (requires OAuth token)
   {
     name: "nestr_get_daily_plan",
-    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue: mention it and offer nestr_get_due_list, do not add those items yourself. Items carry `snoozed` when they are snoozed. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue: mention it and offer nestr_get_due_list, do not add those items yourself. Items carry `snoozed` when they are snoozed. To snooze an item off this list until a later day, use nestr_schedule_change. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3737,7 +3737,7 @@ export const toolDefinitions = [
   // Waiting and Due lists (require OAuth token)
   {
     name: "nestr_get_waiting_list",
-    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until its day. Put an item on the list with nestr_add_label and labelId 'waiting'. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until its day. Put an item on the list with nestr_add_label and labelId 'waiting'. To snooze an item off this list until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3747,7 +3747,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_due_list",
-    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date. An item that is both due and snoozed appears twice, once per reason. Use this for 'what is overdue', 'what is coming up' and 'what did I snooze'. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date. An item that is both due and snoozed appears twice, once per reason. Use this for 'what is overdue', 'what is coming up' and 'what did I snooze'. To snooze an item off Today or Waiting until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3757,7 +3757,7 @@ export const toolDefinitions = [
   // Scheduled changes: a label goes on or comes off a nest on a chosen day. Snoozing is one of these.
   {
     name: "nestr_list_scheduled_changes",
-    description: "List the user's scheduled changes, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day. A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed. Only pending changes unless `status` says otherwise: ask for 'failed' when an item did not come back. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Snoozed items and every other scheduled change the user has, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day. A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed or postponed. Only pending changes unless `status` says otherwise: ask for 'failed' when an item did not come back. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3771,7 +3771,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_schedule_change",
-    description: "Schedule a label change on a nest for a later day. This is how to SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day. Use it for 'snooze', 'not now', 'bring this back on Monday' and 'remind me next week'. Never move a due date to hide an item. Without snooze nothing changes until the day. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snooze an item until a later day, or schedule any other label change on a nest for a later day. To SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day. Use it for 'snooze', 'postpone', 'not now', 'later', 'bring this back on Monday' and 'remind me next week'. Never move a due date to hide an item. Without snooze nothing changes until the day. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3800,7 +3800,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_apply_scheduled_change",
-    description: "Apply a pending scheduled change now instead of on its day. For a snooze this ENDS the snooze: the label goes back on and the item returns to its list. Read `status` in the result: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snoozed item wanted back now: apply a pending scheduled change ahead of its day. For a snooze this ENDS the snooze, so use it for 'unsnooze', 'undo the snooze' and 'bring it back now': the label goes back on and the item returns to its list. Read `status` in the result: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3812,7 +3812,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_cancel_scheduled_change",
-    description: "Cancel a pending scheduled change without applying it. For a snooze this drops the snooze and the item stays OFF its list: the label does not come back. To end a snooze and get the item back, use nestr_apply_scheduled_change instead. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snoozed item dropped for good: cancel a pending scheduled change without applying it. For a snooze this drops the snooze and the item stays OFF its list: the label does not come back. To end a snooze and get the item back, use nestr_apply_scheduled_change instead. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3915,7 +3915,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_from_daily_plan",
-    description: "Remove one or more items from the daily plan by removing the 'now' label. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Remove one or more items from the daily plan by removing the 'now' label. This takes the item off Today for good. When the person means 'not today' rather than 'drop it', snooze it instead with nestr_schedule_change, which takes it off Today and brings it back on a later day. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4968,17 +4968,33 @@ async function _handleToolCall(
         const parsed = schemas.help.parse(args);
         const { HELP_TOPICS } = await import("../help/topics.js");
         const { relatedArticlesForTopic, relatedTopicForArticle } = await import("../help/cross-links.js");
+        const { topicsForQuery } = await import("../help/topic-keywords.js");
+
+        // Topics the caller's own vocabulary points at, e.g. "snooze" for
+        // scheduled-changes. Offered in both modes: a word that is not a topic
+        // key and not an article slug otherwise answers "not found".
+        const keywordTopics = (query: string) => {
+          return topicsForQuery(query).filter(key => { return HELP_TOPICS[key] !== undefined; });
+        };
+        const topicSuggestionLine = (query: string, keys: string[]) => {
+          return keys.length
+            ? `Internal MCP topics matching "${query}" (fetch with nestr_help({ topic: "<key>" })): ${keys.map(k => { return `\`${k}\``; }).join(", ")}`
+            : "";
+        };
 
         // Search mode: query the public help-article index. Returns a ranked
         // list of slugs; the caller pulls a specific article with a second
         // call passing `topic: <slug>`.
         if (parsed.search) {
           const { loadArticleIndex, searchArticleIndex, fetchArticleMeta } = await import("../help/articles.js");
+          const searchTopics = keywordTopics(parsed.search);
+          const searchTopicLine = topicSuggestionLine(parsed.search, searchTopics);
           try {
             const entries = await loadArticleIndex();
             const hits = searchArticleIndex(entries, parsed.search, 8);
             if (hits.length === 0) {
-              return { content: [{ type: "text", text: `_Resolved as: help-article search._\n\nNo help articles matched "${parsed.search}". **The corpus and the index are English. If you searched in another language, translate the query and search again before concluding anything** — that is the single most common reason for an empty result, and one retry usually fixes it. Beyond that: the index scores article slugs and curated keywords, not article bodies, so an exact feature, operator or field name often misses even when the docs cover it. Try broader terms or a synonym, or call nestr_help({ topic: "topics" }) for internal MCP topics. An empty result is not evidence the thing does not exist: say you could not find it documented, never that it is unsupported. Never fill the gap from memory on anything a customer could check — prices, limits and plan names above all.` }] };
+              const topicPrefix = searchTopicLine ? `${searchTopicLine}\n\n` : "";
+              return { content: [{ type: "text", text: `_Resolved as: help-article search._\n\n${topicPrefix}No help articles matched "${parsed.search}". **The corpus and the index are English. If you searched in another language, translate the query and search again before concluding anything** — that is the single most common reason for an empty result, and one retry usually fixes it. Beyond that: the index scores article slugs and curated keywords, not article bodies, so an exact feature, operator or field name often misses even when the docs cover it. Try broader terms or a synonym, or call nestr_help({ topic: "topics" }) for internal MCP topics. An empty result is not evidence the thing does not exist: say you could not find it documented, never that it is unsupported. Never fill the gap from memory on anything a customer could check — prices, limits and plan names above all.` }] };
             }
             // Enrich the top hits with a title + one-line summary so the caller
             // can pick the right article without a blind fetch. Best-effort:
@@ -5004,11 +5020,13 @@ async function _handleToolCall(
               `Found ${hits.length} help article${hits.length === 1 ? "" : "s"} for "${parsed.search}". Fetch one with nestr_help({ topic: "<slug>" }).`,
               ``,
               ...lines,
+              ...(searchTopicLine ? [``, searchTopicLine] : []),
             ].join("\n");
             return { content: [{ type: "text", text: body }] };
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            return { content: [{ type: "text", text: `Help-article search failed: ${message}. Internal topics still available via nestr_help({ topic: "topics" }).` }], isError: true };
+            const topicSuffix = searchTopicLine ? ` ${searchTopicLine}` : "";
+            return { content: [{ type: "text", text: `Help-article search failed: ${message}. Internal topics still available via nestr_help({ topic: "topics" }).${topicSuffix}` }], isError: true };
           }
         }
 
@@ -5027,6 +5045,21 @@ async function _handleToolCall(
             : "";
           return { content: [{ type: "text", text: `_Resolved as: internal MCP topic "${topic}"._\n\n${content}${footer}` }] };
         }
+        // "snooze" is not a topic key and not an article slug, but it is how
+        // people ask for scheduled-changes. Serve the topic its vocabulary
+        // points at rather than failing the fetch.
+        const matchedTopics = keywordTopics(topic);
+        if (matchedTopics.length > 0) {
+          const key = matchedTopics[0];
+          const alsoLine = topicSuggestionLine(topic, matchedTopics.slice(1));
+          const related = relatedArticlesForTopic(key);
+          const footer = related.length
+            ? `\n\n---\nRelated public help article${related.length === 1 ? "" : "s"} (fetch with nestr_help({ topic: "<slug>" })): ${related.map(s => { return `\`${s}\``; }).join(", ")}`
+            : "";
+          const also = alsoLine ? `\n\n${alsoLine}` : "";
+          return { content: [{ type: "text", text: `_Resolved as: internal MCP topic "${key}" (matched "${topic}")._\n\n${HELP_TOPICS[key]}${also}${footer}` }] };
+        }
+
         const { fetchArticleMarkdown, extractImages, collectArticleImages, selectImageIndexes, clampMaxImages } = await import("../help/articles.js");
         try {
           const article = await fetchArticleMarkdown(topic);
