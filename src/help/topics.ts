@@ -1384,7 +1384,7 @@ In the web app the Focus panel holds three personal lists. Each has its own tool
 
 | List | What is on it | Read it | Change it |
 |------|---------------|---------|-----------|
-| **Today** (the daily plan) | What the user chose to do today: the personal \`now\` label | \`nestr_get_daily_plan\` | \`nestr_add_to_daily_plan\`, \`nestr_remove_from_daily_plan\` |
+| **Today** (the daily plan) | What the user chose to do today: the personal \`now\` label | \`nestr_get_daily_plan\` | \`nestr_add_to_daily_plan\`, \`nestr_remove_from_daily_plan\`, \`nestr_reorder_daily_plan\` |
 | **Waiting** | What the user is waiting on someone else for: open items with the personal \`waiting\` label, plus their own open projects with status Waiting and their open governance proposals that have been sent (by assignment, not by who created them) | \`nestr_get_waiting_list\` | \`nestr_add_label\` / \`nestr_remove_label\` with labelId \`waiting\` |
 | **Due** | Everything with a date: overdue, due, and snoozed items with the day they come back | \`nestr_get_due_list\` | Not edited directly. It follows due dates and snoozes |
 
@@ -1412,6 +1412,15 @@ A nest that is both due and snoozed appears twice, once per reason. Due rows are
 - "What is overdue?" / "What is coming up?" / "What did I snooze?" → \`nestr_get_due_list\`, filtered by \`reason\`
 - "I'm waiting on legal for this" → \`nestr_add_label\` with \`waiting\`
 - "Not today, bring it back Monday" → \`nestr_schedule_change\` with \`snooze: true\`
+- "Put the report first today" → \`nestr_reorder_daily_plan\` with just that item's id
+- "Do X right after Y" → \`nestr_reorder_daily_plan_item\` with \`position: "after"\`
+
+### Reordering
+
+Today is the only one of the three with a manual order. \`nestr_reorder_daily_plan\` takes a list of ids and
+moves them to the top in that order, leaving the rest where they are; \`nestr_reorder_daily_plan_item\` moves
+one item before or after another. Waiting is ordered by when each item last changed and Due by date, so
+neither takes an order the user can set.
 
 ## Daily Plan (Today)
 
@@ -1725,7 +1734,7 @@ The app provides:
 - **Title editing**: Click title to edit inline (calls \`nestr_update_nest\`)
 - **Description editing**: Click document icon to open rich text editor with bold, italic, lists (calls \`nestr_update_nest\`)
 - **Due date**: Click calendar icon to set/change due date (calls \`nestr_update_nest\`)
-- **Drag-drop reordering**: Drag items to reorder (calls \`nestr_reorder_nest\` for regular nests, \`nestr_reorder_inbox_item\` for inbox items)
+- **Drag-drop reordering**: Drag items to reorder (calls \`nestr_reorder_inbox_item\` for inbox items, \`nestr_reorder_daily_plan_item\` for daily plan items, \`nestr_reorder_nest\` for everything else)
 - **Quick link**: Opens item in Nestr web app
 - **Refresh button**: User can request fresh data
 
