@@ -322,6 +322,8 @@ The server exposes these tools to AI assistants:
 | `nestr_update_inbox_item` | `PATCH /users/me/inbox/{id}` (OAuth only) |
 | `nestr_reorder_inbox` | `PATCH /users/me/inbox/reorder` (OAuth only) |
 | `nestr_reorder_inbox_item` | `PATCH /users/me/inbox/{id}/reorder/{position}/{relatedId}` (OAuth only) |
+| `nestr_reorder_daily_plan` | `PATCH /users/me/today/reorder` (OAuth only) |
+| `nestr_reorder_daily_plan_item` | `PATCH /users/me/today/{id}/reorder/{position}/{relatedId}` (OAuth only) |
 | `nestr_list_personal_labels` | `GET /users/me/labels` (OAuth only) |
 | `nestr_create_personal_label` | `POST /users/me/labels` (OAuth only) |
 | `nestr_update_personal_label` | `PATCH /users/me/labels/{id}` (OAuth only) |
