@@ -275,7 +275,7 @@ describe("plan list and scheduled change tools", () => {
       expect(sent().body).toEqual(["n2", "n1"]);
     });
 
-    it("refuses an empty position before calling the API", async () => {
+    it("refuses a position other than before/after before calling the API", async () => {
       const { out } = await call("nestr_reorder_daily_plan_item", {
         nestId: "n1", position: "top", relatedNestId: "n2",
       });
@@ -319,10 +319,15 @@ describe("plan list and scheduled change tools", () => {
     });
 
     it("offers a reorder for Today only, since Waiting and Due have no manual order", () => {
+      const reorderOfAList = /reorder.*(waiting|due)|(waiting|due).*reorder/;
+      // The pattern has to bite, or an empty filter below would prove nothing about it.
+      expect(["nestr_reorder_waiting_list", "nestr_waiting_reorder"].filter((n) => reorderOfAList.test(n)))
+        .toHaveLength(2);
+
       const names = toolDefinitions.map((t) => t.name);
       expect(names).toContain("nestr_reorder_daily_plan");
       expect(names).toContain("nestr_reorder_daily_plan_item");
-      expect(names.filter((n) => /reorder.*(waiting|due)|( waiting|due).*reorder/.test(n))).toEqual([]);
+      expect(names.filter((n) => reorderOfAList.test(n))).toEqual([]);
       expect(HELP_TOPICS["daily-plan"]).toContain("Today is the only one of the three with a manual order");
     });
 

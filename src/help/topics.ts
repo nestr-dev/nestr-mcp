@@ -1412,7 +1412,8 @@ A nest that is both due and snoozed appears twice, once per reason. Due rows are
 - "What is overdue?" / "What is coming up?" / "What did I snooze?" → \`nestr_get_due_list\`, filtered by \`reason\`
 - "I'm waiting on legal for this" → \`nestr_add_label\` with \`waiting\`
 - "Not today, bring it back Monday" → \`nestr_schedule_change\` with \`snooze: true\`
-- "Put the report first today" → \`nestr_reorder_daily_plan_item\` with \`position: "before"\`
+- "Put the report first today" → \`nestr_reorder_daily_plan\` with just that item's id
+- "Do X right after Y" → \`nestr_reorder_daily_plan_item\` with \`position: "after"\`
 
 ### Reordering
 
@@ -1733,7 +1734,7 @@ The app provides:
 - **Title editing**: Click title to edit inline (calls \`nestr_update_nest\`)
 - **Description editing**: Click document icon to open rich text editor with bold, italic, lists (calls \`nestr_update_nest\`)
 - **Due date**: Click calendar icon to set/change due date (calls \`nestr_update_nest\`)
-- **Drag-drop reordering**: Drag items to reorder (calls \`nestr_reorder_nest\` for regular nests, \`nestr_reorder_inbox_item\` for inbox items)
+- **Drag-drop reordering**: Drag items to reorder (calls \`nestr_reorder_inbox_item\` for inbox items, \`nestr_reorder_daily_plan_item\` for daily plan items, \`nestr_reorder_nest\` for everything else)
 - **Quick link**: Opens item in Nestr web app
 - **Refresh button**: User can request fresh data
 
