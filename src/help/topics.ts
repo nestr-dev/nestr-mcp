@@ -29,7 +29,7 @@ The internal topics below are curated MCP-flavoured guidance — tool call patte
 - workspace-settings: Where workspace settings are, every tab, and the link to hand over
 - inbox: Inbox quick capture, processing workflow, and reordering
 - daily-plan: The three personal lists (Today, Waiting, Due): what each holds, which tool reads it, and planning workflows
-- scheduled-changes: Snoozing and "bring this back later": scheduling a label change on a nest for a later day
+- scheduled-changes: Snoozing and "bring this back later": scheduling a label change on a nest for a later day or time
 - notifications: Notification types, groups, and when to check them
 - insights: Organizational health metrics and trend analysis
 - mcp-apps: Interactive UI components (completable list app)
@@ -1386,13 +1386,13 @@ In the web app the Focus panel holds three personal lists. Each has its own tool
 |------|---------------|---------|-----------|
 | **Today** (the daily plan) | What the user chose to do today: the personal \`now\` label | \`nestr_get_daily_plan\` | \`nestr_add_to_daily_plan\`, \`nestr_remove_from_daily_plan\`, \`nestr_reorder_daily_plan\` |
 | **Waiting** | What the user is waiting on someone else for: open items with the personal \`waiting\` label, plus their own open projects with status Waiting and their open governance proposals that have been sent (by assignment, not by who created them) | \`nestr_get_waiting_list\` | \`nestr_add_label\` / \`nestr_remove_label\` with labelId \`waiting\` |
-| **Due** | Everything with a date: overdue, due, and snoozed items with the day they come back | \`nestr_get_due_list\` | Not edited directly. It follows due dates and snoozes |
+| **Due** | Everything with a date: overdue, due, and snoozed items with when they come back | \`nestr_get_due_list\` | Not edited directly. It follows due dates and snoozes |
 
 **The rules that keep the three apart:**
 
 - **A due date never puts an item on Today.** Today is a choice, not a calendar. \`nestr_get_daily_plan\` may return \`dueOrOverdue\`, the number of the user's open todos and projects that are due today or overdue. Mention it ("3 items are due or overdue") and offer the Due list. Do not add those items to Today unasked.
-- **A due date is a real deadline.** Never set or move one to hide an item until later, and never read one as "work on this today". To hide an item until a day, snooze it.
-- **Snoozing** takes an item off Today or Waiting until a chosen day, when it returns to the same list on its own. It is a scheduled change: see \`nestr_help({ topic: "scheduled-changes" })\`. A snoozed item is absent from its own list, shows on the Due list with reason \`snoozed\`, and carries \`snoozed: { until, label }\` wherever else it is listed.
+- **A due date is a real deadline.** Never set or move one to hide an item until later, and never read one as "work on this today". To hide an item until later, snooze it.
+- **Snoozing** takes an item off Today or Waiting until a chosen day or time, when it returns to the same list on its own. It is a scheduled change: see \`nestr_help({ topic: "scheduled-changes" })\`. A snoozed item is absent from its own list, shows on the Due list with reason \`snoozed\`, and carries \`snoozed: { until, label }\` wherever else it is listed, with \`hasTime: true\` in it when it returns at a chosen time.
 - **Waiting** has three ways in. The personal \`waiting\` label is private to the user and works on any item. A project the user is assigned to with status Waiting is listed too: that status is the project's own state, visible to the circle, so take such a project off the list by changing its status, not by removing a label. An open governance proposal the user sent is listed as well, because they are waiting on others to respond; it leaves the list when it is processed, or when the meeting it was on the agenda of is closed with it still open, and it cannot be snoozed. Work requests they sent are not on this list.
 
 ### The Due list
@@ -1400,8 +1400,9 @@ In the web app the Focus panel holds three personal lists. Each has its own tool
 \`nestr_get_due_list\` returns rows in display order: overdue first, then today, then each later day. Each row is a nest plus:
 
 - \`reason\`: \`overdue\`, \`due\` or \`snoozed\`
-- \`date\`: the due date, or the day the snooze ends. For an all-day due date it is the end of that day in UTC, so read the day, not the time
+- \`date\`: the due date, or when the snooze ends. For an all-day due date it is the end of that day in UTC, so read the UTC day, not the time. A snooze ends at a real moment: put it in the user's time zone, then say the day, and the time too when \`hasTime\` is true
 - \`label\`: on snoozed rows, the label that comes back (\`now\` or \`waiting\`)
+- \`hasTime\`: on snoozed rows, \`true\` when the snooze ends at a chosen time. Absent when it ends at the start of a day
 
 A nest that is both due and snoozed appears twice, once per reason. Due rows are the user's own open todos and projects, at most 200.
 
@@ -1411,7 +1412,7 @@ A nest that is both due and snoozed appears twice, once per reason. Due rows are
 - "What am I waiting on?" → \`nestr_get_waiting_list\`
 - "What is overdue?" / "What is coming up?" / "What did I snooze?" → \`nestr_get_due_list\`, filtered by \`reason\`
 - "I'm waiting on legal for this" → \`nestr_add_label\` with \`waiting\`
-- "Not today, bring it back Monday" → \`nestr_schedule_change\` with \`snooze: true\`
+- "Not today, bring it back Monday" / "Bring this back at three" → \`nestr_schedule_change\` with \`snooze: true\`
 - "Put the report first today" → \`nestr_reorder_daily_plan\` with just that item's id
 - "Do X right after Y" → \`nestr_reorder_daily_plan_item\` with \`position: "after"\`
 
@@ -1492,21 +1493,21 @@ User: "What should I work on today?"
 
   "scheduled-changes": `## Scheduled Changes (and Snoozing)
 
-A **scheduled change** says: on this day, put this label on this nest, or take it off. It is personal: a user only ever sees and changes their own. **Snoozing is a scheduled change**, the most common one, so there is no separate snooze tool.
+A **scheduled change** says: on this day, or at this time, put this label on this nest, or take it off. It is personal: a user only ever sees and changes their own. **Snoozing is a scheduled change**, the most common one, so there is no separate snooze tool.
 
 ### Snoozing
 
-To snooze is to take an item off a list now and have it come back on a chosen day. Call \`nestr_schedule_change\` with:
+To snooze is to take an item off a list now and have it come back on a chosen day or at a chosen time. Call \`nestr_schedule_change\` with:
 
 - \`nestId\`: the item
 - \`op: "addLabel"\`
 - \`label\`: the label the item carries now: \`now\` for the daily plan, \`waiting\` for the Waiting list
-- \`at\`: the day it comes back, as \`YYYY-MM-DD\`
+- \`at\`: when it comes back. A day as \`YYYY-MM-DD\`, or a time as \`YYYY-MM-DDTHH:mm\` in the user's local time, without an offset
 - \`snooze: true\`
 
-The label comes off the nest immediately, so the item leaves that list. At the start of the day, in the user's time zone, the label goes back on and the item returns. Until then it shows on the Due list (\`nestr_get_due_list\`) with reason \`snoozed\`, and carries \`snoozed: { until, label }\` in other listings.
+The label comes off the nest immediately, so the item leaves that list. At that time, or at the start of that day in the user's time zone, the label goes back on and the item returns. Until then it shows on the Due list (\`nestr_get_due_list\`) with reason \`snoozed\`, and carries \`snoozed: { until, label }\` in other listings, with \`hasTime: true\` in it when it ends at a chosen time.
 
-**Use it whenever the user says** "snooze", "not now", "not today", "bring this back Monday", "remind me next week", "hide this until after the holidays". **Never move a due date to do this.** A due date is a deadline other people may rely on.
+**Use it whenever the user says** "snooze", "not now", "not today", "bring this back this afternoon", "bring this back Monday", "remind me next week", "hide this until after the holidays". **Never move a due date to do this.** A due date is a deadline other people may rely on.
 
 **What can be snoozed:** \`now\` and \`waiting\`, unless the user switched that off, and any personal label marked \`snoozable\` (\`nestr_list_personal_labels\` shows the flag, \`nestr_update_personal_label\` sets it). Anything else answers "label not snoozable".
 
@@ -1514,9 +1515,9 @@ The label comes off the nest immediately, so the item leaves that list. At the s
 
 | Tool | Does | For a snooze |
 |------|------|--------------|
-| \`nestr_schedule_change\` | Schedules a label change for a day | Snoozes the item (with \`snooze: true\`) |
+| \`nestr_schedule_change\` | Schedules a label change for a day or a time | Snoozes the item (with \`snooze: true\`) |
 | \`nestr_list_scheduled_changes\` | Lists changes, soonest first. Filter by \`nestId\`, \`label\`, \`status\`, \`before\` | Lists what is snoozed |
-| \`nestr_update_scheduled_change\` | Moves a pending change to another day | Changes the day it comes back |
+| \`nestr_update_scheduled_change\` | Moves a pending change to another day or time | Changes when it comes back |
 | \`nestr_apply_scheduled_change\` | Applies a pending change now | **Ends the snooze**: the item is back on its list |
 | \`nestr_cancel_scheduled_change\` | Cancels a pending change | Drops the snooze. The item stays OFF its list |
 
@@ -1524,9 +1525,12 @@ The label comes off the nest immediately, so the item leaves that list. At the s
 
 ### Details worth knowing
 
-- **Days:** \`at\` is an ISO day and must be after today in the user's time zone. The change applies at the start of that day (UTC when the profile has no time zone). Work out "Monday" or "next week" from today's date before calling.
-- **Scheduling twice moves it.** The same nest, op and label again moves the existing pending change to the new day. It does not create a second one.
-- **Without \`snooze\`** nothing happens to the nest until the day. Use that to put something on the daily plan on a future day (\`op: "addLabel"\`, \`label: "now"\`) or to take a label off later (\`op: "removeLabel"\`).
+- **Days:** \`at\` as \`YYYY-MM-DD\` must be after today in the user's time zone. The change applies at the start of that day (UTC when the profile has no time zone). Work out "Monday" or "next week" from today's date before calling. Use a day when the user names a day and no time.
+- **Times:** \`at\` as \`YYYY-MM-DDTHH:mm\` is the user's own clock: send "this afternoon at three" as \`<today>T15:00\`, without an offset and not converted to UTC. It may be later today, but not in the past. With \`Z\` or an offset (\`2026-12-16T15:00+02:00\`) it is that exact moment: use that only when the moment came with one. When the user says "this afternoon" or "tonight" and no hour, pick a sensible one and tell them which.
+- **What comes back:** \`at\` in an answer is the moment in UTC. \`hasTime: true\` means a time was chosen: say it in the user's time zone. Without it the change was set for a day, so say the day only.
+- **A few minutes' play:** due changes are applied every five minutes, so something set for 15:00 is back by about 15:05.
+- **Scheduling twice moves it.** The same nest, op and label again moves the existing pending change to the new day or time. It does not create a second one.
+- **Without \`snooze\`** nothing happens to the nest until then. Use that to put something on the daily plan on a future day (\`op: "addLabel"\`, \`label: "now"\`) or to take a label off later (\`op: "removeLabel"\`).
 - **Statuses:** \`pending\`, \`applied\`, \`cancelled\`, \`failed\`. Rights are checked again when a change applies: if the nest was deleted the change becomes \`cancelled\`, and if the user lost the rights it becomes \`failed\` with the reason in \`error\`. \`nestr_apply_scheduled_change\` answers with the change in whichever state it ended, so read \`status\`.
 - **"Where did my item go?"** A failed snooze no longer shows as snoozed. List with \`status: "failed"\` (and \`nestId\` when known) to find it.
 - **No longer pending:** moving, applying or cancelling a change that already ended is refused. List the nest's changes with a status to see how it ended.
@@ -1539,6 +1543,10 @@ The label comes off the nest immediately, so the item leaves that list. At the s
 User: "Not today. Bring the budget review back on Monday."
 1. nestr_schedule_change { nestId, op: "addLabel", label: "now", at: "<Monday as YYYY-MM-DD>", snooze: true }
 2. Confirm: off today's plan, back on Monday.
+
+User: "Bring this back this afternoon."
+1. nestr_schedule_change { nestId, op: "addLabel", label: "now", at: "<today as YYYY-MM-DD>T14:00", snooze: true }
+2. Confirm with the hour you picked: off today's plan, back at 14:00.
 
 User: "Actually I'll do it now after all."
 1. nestr_list_scheduled_changes { nestId }   (or read scheduledChanges from nestr_get_nest)
