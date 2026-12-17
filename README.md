@@ -203,6 +203,8 @@ Ask your AI assistant things like:
 | `nestr_get_daily_plan` | Get items marked for today |
 | `nestr_add_to_daily_plan` | Add items to today's focus |
 | `nestr_remove_from_daily_plan` | Remove items from today's focus for good (to mean "not today", snooze instead) |
+| `nestr_reorder_daily_plan` | Reorder today's focus; listed items go to the top |
+| `nestr_reorder_daily_plan_item` | Move one item before or after another on today's focus |
 | `nestr_get_waiting_list` | Get items the user is waiting on others for |
 | `nestr_get_due_list` | Get what is overdue, due or snoozed, by day |
 | `nestr_schedule_change` | Snooze an item until a later day or time, or schedule any label change for one |

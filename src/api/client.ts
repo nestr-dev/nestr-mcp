@@ -2626,6 +2626,39 @@ export class NestrClient {
     return response.data;
   }
 
+  /**
+   * Reorder the daily plan (the Today list) by providing an array of item IDs in the desired order.
+   * Requires OAuth token.
+   */
+  async reorderDailyPlan(
+    nestIds: string[]
+  ): Promise<Array<Nest & { searchOrder?: number }>> {
+    const response = await this.fetch<{ status: string; data: Array<Nest & { searchOrder?: number }> }>(
+      "/users/me/today/reorder",
+      {
+        method: "PATCH",
+        body: JSON.stringify(nestIds),
+      }
+    );
+    return response.data;
+  }
+
+  /**
+   * Reorder a single daily plan item by positioning it before or after another item on that list.
+   * Requires OAuth token.
+   */
+  async reorderDailyPlanItem(
+    nestId: string,
+    position: "before" | "after",
+    relatedNestId: string
+  ): Promise<Nest & { searchOrder?: number }> {
+    const response = await this.fetch<{ status: string; data: Nest & { searchOrder?: number } }>(
+      `/users/me/today/${nestId}/reorder/${position}/${relatedNestId}`,
+      { method: "PATCH" }
+    );
+    return response.data;
+  }
+
   // ============ SCHEDULE / RECURRENCE ============
 
   /**

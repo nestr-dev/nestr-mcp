@@ -1883,6 +1883,16 @@ export const schemas = {
     relatedNestId: z.string().describe("ID of the reference inbox item to position relative to"),
   }),
 
+  reorderDailyPlan: z.object({
+    nestIds: coerceFromJson(z.array(z.string())).describe("Array of daily plan item IDs in the desired order"),
+  }),
+
+  reorderDailyPlanItem: z.object({
+    nestId: z.string().describe("ID of the daily plan item to reorder"),
+    position: z.enum(["before", "after"]).describe("Position relative to the reference item"),
+    relatedNestId: z.string().describe("ID of the reference daily plan item to position relative to"),
+  }),
+
   // Label management
   addLabel: z.object({
     nestId: z.string().describe("Nest ID"),
@@ -3936,6 +3946,36 @@ export const toolDefinitions = [
         },
       },
       required: ["nestIds"],
+    },
+    ...mutating,
+  },
+  {
+    name: "nestr_reorder_daily_plan",
+    description: "Reorder the daily plan (the Today list). Provide a subset of IDs — they go to the top in given order, rest unchanged. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Array of daily plan item IDs in the desired order",
+        },
+      },
+      required: ["nestIds"],
+    },
+    ...mutating,
+  },
+  {
+    name: "nestr_reorder_daily_plan_item",
+    description: "Reorder a single daily plan item by positioning it before or after another item on the Today list. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestId: { type: "string", description: "ID of the daily plan item to reorder" },
+        position: { type: "string", enum: ["before", "after"], description: "Position relative to the reference item" },
+        relatedNestId: { type: "string", description: "ID of the reference daily plan item to position relative to" },
+      },
+      required: ["nestId", "position", "relatedNestId"],
     },
     ...mutating,
   },
@@ -6179,6 +6219,22 @@ async function _handleToolCall(
           message: `${results.length} item(s) removed from daily plan`,
           nests: compactResponse(results),
         });
+      }
+
+      case "nestr_reorder_daily_plan": {
+        const parsed = schemas.reorderDailyPlan.parse(args);
+        const result = await client.reorderDailyPlan(parsed.nestIds);
+        return formatResult({ message: "Daily plan reordered successfully", items: result });
+      }
+
+      case "nestr_reorder_daily_plan_item": {
+        const parsed = schemas.reorderDailyPlanItem.parse(args);
+        const result = await client.reorderDailyPlanItem(
+          parsed.nestId,
+          parsed.position,
+          parsed.relatedNestId
+        );
+        return formatResult({ message: "Daily plan item reordered successfully", nest: result });
       }
 
       // Daily plan (requires OAuth token)

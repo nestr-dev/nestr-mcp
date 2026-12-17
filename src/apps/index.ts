@@ -1327,10 +1327,9 @@ const COMPLETABLE_LIST_HTML = `<!DOCTYPE html>
           render();
 
           try {
-            // Use inbox-specific reorder for inbox/daily-plan sources, generic for others
-            const reorderTool = source === 'inbox'
-              ? 'nestr_reorder_inbox_item'
-              : 'nestr_reorder_nest';
+            // The inbox and the daily plan each have their own reorder endpoint; the rest use the generic one.
+            const REORDER_TOOLS = { inbox: 'nestr_reorder_inbox_item', 'daily-plan': 'nestr_reorder_daily_plan_item' };
+            const reorderTool = REORDER_TOOLS[source] || 'nestr_reorder_nest';
             await app.callTool(reorderTool, {
               nestId: draggedId,
               position: 'before',

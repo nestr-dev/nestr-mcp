@@ -304,6 +304,59 @@ describe("plan list and scheduled change tools", () => {
     });
   });
 
+  describe("reordering the daily plan", () => {
+    const item = (over: Record<string, unknown> = {}) => ({
+      _id: "n1", title: "Draft the report", searchOrder: -0.001, ...over,
+    });
+
+    it("patches users/me/today/reorder with the ids in the order given", async () => {
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok([
+        item({ _id: "n2", title: "Second" }), item(),
+      ])));
+      const { out, body } = await call("nestr_reorder_daily_plan", { nestIds: ["n2", "n1"] });
+      expect(out.isError).toBeFalsy();
+      expect(sent()).toEqual({
+        url: `${BASE}/users/me/today/reorder`, method: "PATCH", body: ["n2", "n1"],
+      });
+      expect(body.items.map((row: { _id: string }) => row._id)).toEqual(["n2", "n1"]);
+    });
+
+    it("accepts the ids as a JSON string, as the other list tools do", async () => {
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok([item()])));
+      await call("nestr_reorder_daily_plan", { nestIds: '["n2","n1"]' });
+      expect(sent().body).toEqual(["n2", "n1"]);
+    });
+
+    it("refuses a position other than before/after before calling the API", async () => {
+      const { out } = await call("nestr_reorder_daily_plan_item", {
+        nestId: "n1", position: "top", relatedNestId: "n2",
+      });
+      expect(out.isError).toBe(true);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("puts the item, the position and the reference item in the path", async () => {
+      mockFetch.mockResolvedValueOnce(mockResponse(200, ok(item())));
+      const { out, body } = await call("nestr_reorder_daily_plan_item", {
+        nestId: "n1", position: "before", relatedNestId: "n2",
+      });
+      expect(out.isError).toBeFalsy();
+      expect(sent()).toEqual({
+        url: `${BASE}/users/me/today/n1/reorder/before/n2`, method: "PATCH", body: undefined,
+      });
+      expect(body.nest._id).toBe("n1");
+    });
+
+    it("hands back the API's reason when the item is not on the list", async () => {
+      mockFetch.mockResolvedValueOnce(mockResponse(403, {
+        status: "error", message: "Nest n9 is not on your Today list",
+      }));
+      const { out } = await call("nestr_reorder_daily_plan", { nestIds: ["n9"] });
+      expect(out.isError).toBe(true);
+      expect((out.content[0] as { text: string }).text).toContain("not on your Today list");
+    });
+  });
+
   describe("how the tools are advertised", () => {
     const tool = (name: string) => toolDefinitions.find((t) => t.name === name)!;
     const scheduled = [
@@ -331,6 +384,25 @@ describe("plan list and scheduled change tools", () => {
       }
     });
 
+    it("offers a reorder for Today only, since Waiting and Due have no manual order", () => {
+      const reorderOfAList = /reorder.*(waiting|due)|(waiting|due).*reorder/;
+      // The pattern has to bite, or an empty filter below would prove nothing about it.
+      expect(["nestr_reorder_waiting_list", "nestr_waiting_reorder"].filter((n) => reorderOfAList.test(n)))
+        .toHaveLength(2);
+
+      const names = toolDefinitions.map((t) => t.name);
+      expect(names).toContain("nestr_reorder_daily_plan");
+      expect(names).toContain("nestr_reorder_daily_plan_item");
+      expect(names.filter((n) => reorderOfAList.test(n))).toEqual([]);
+      expect(HELP_TOPICS["daily-plan"]).toContain("Today is the only one of the three with a manual order");
+    });
+
+    it("keeps both reorders off the read-only surface", () => {
+      for (const name of ["nestr_reorder_daily_plan", "nestr_reorder_daily_plan_item"]) {
+        expect(READONLY_TOOL_NAMES.has(name), name).toBe(false);
+      }
+    });
+
     it("lets the read-only surface read the lists and changes but never write one", () => {
       for (const name of ["nestr_get_waiting_list", "nestr_get_due_list", "nestr_list_scheduled_changes"]) {
         expect(READONLY_TOOL_NAMES.has(name), name).toBe(true);
@@ -342,7 +414,11 @@ describe("plan list and scheduled change tools", () => {
 
     it("documents every one of the tools in the help topics and points at them from the server instructions", () => {
       const help = `${HELP_TOPICS["daily-plan"]}\n${HELP_TOPICS["scheduled-changes"]}`;
-      for (const name of [...scheduled, "nestr_get_waiting_list", "nestr_get_due_list", "nestr_update_personal_label"]) {
+      const documented = [
+        ...scheduled, "nestr_get_waiting_list", "nestr_get_due_list", "nestr_update_personal_label",
+        "nestr_reorder_daily_plan", "nestr_reorder_daily_plan_item",
+      ];
+      for (const name of documented) {
         expect(help, name).toContain(name);
       }
       for (const text of ["nestr_get_waiting_list", "nestr_get_due_list", "nestr_schedule_change", 'topic: "scheduled-changes"']) {
