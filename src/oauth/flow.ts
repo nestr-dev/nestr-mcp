@@ -98,6 +98,15 @@ export interface AuthorizationRequestParams {
    * server can record outdated installs without us having to roundtrip on alias.
    */
   clientVersion?: string;
+  /**
+   * Stable per-install id, forwarded as `client_instance_id` on the authorize
+   * URL. Nestr keeps one token row per (user, client, consumer, scope, instance),
+   * so two installs of the same MCP client for one user each keep their own
+   * row instead of the second login replacing the first one's tokens.
+   * Nestr reads it only here (it rides the auth code into the token row and is
+   * carried over on refresh), so it is not sent at the token exchange.
+   */
+  clientInstanceId?: string;
   /** GA4 client_id for cross-domain analytics tracking */
   gaClientId?: string;
 }
@@ -197,6 +206,9 @@ export async function createAuthorizationRequest(
   // the same consumer share a token row but are distinguishable in metadata.
   if (params.clientVersion) {
     urlParams.set("client_version", params.clientVersion);
+  }
+  if (params.clientInstanceId) {
+    urlParams.set("client_instance_id", params.clientInstanceId);
   }
 
   const authUrl = `${config.authorizationEndpoint}?${urlParams}`;

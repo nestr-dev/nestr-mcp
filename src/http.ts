@@ -519,6 +519,10 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
         codeChallengeMethod: codeChallengeMethod || "S256",
         clientConsumer: effectiveClientConsumer,
         clientVersion,
+        // The registration's own client_id is this install's id: every install
+        // registers itself, and no two installs share a registration. Derived
+        // server-side only; a client_instance_id the caller sends is ignored.
+        clientInstanceId: client.client_id,
         gaClientId,
       });
 
@@ -815,6 +819,12 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
     // Pass client_version (MCP `clientInfo.version`) for triage / outdated-install detection.
     if (client_version) {
       body.client_version = client_version;
+    }
+    // Per-install id, as in /oauth/authorize: only for a dynamic registration.
+    // The server's own client_id is shared by every caller, so it never is one.
+    // Nestr stores it on the device code; polling does not need to resend it.
+    if (client_id.startsWith("mcp-")) {
+      body.client_instance_id = client_id;
     }
 
     console.log(`OAuth Device: Requesting device code from Nestr${effectiveClientConsumer ? ` (consumer: ${effectiveClientConsumer})` : ""}${client_version ? ` v${client_version}` : ""}`);
