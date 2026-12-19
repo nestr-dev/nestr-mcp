@@ -2447,6 +2447,9 @@ export const schemas = {
   }).refine((v) => v.mode !== undefined || (!v.recheck && !v.start && !v.tzid), {
     message: "recheck, start and tzid change the schedule and need mode autonomous. Pass complexity alone to change only the ceiling.",
     path: ["mode"],
+  }).refine((v) => v.mode !== null || !v.complexity, {
+    message: "mode null clears this nest's own setting, ceiling included. Leave complexity out, or pass it alone to set only the ceiling.",
+    path: ["complexity"],
   }),
 
   // File attachments (a comment id works as the nestId — files are keyed by nestId)
@@ -4688,7 +4691,7 @@ export const toolDefinitions = [
         complexity: {
           type: "string",
           enum: ["auto", "easy", "medium", "hard"],
-          description: "Ceiling on the model the agent's runs on this nest may use. easy: cheapest only. medium: cheapest or mid. hard: any. auto: no ceiling, except scheduled runs stop at medium. Omit to leave it as it is. Pass it alone, with no mode, to change only the ceiling and keep the schedule running. Not sent when mode is null.",
+          description: "Ceiling on the model the agent's runs on this nest may use. easy: cheapest only. medium: cheapest or mid. hard: any. auto: no ceiling, except scheduled runs stop at medium. Omit to leave it as it is. Pass it alone, with no mode, to change only the ceiling and keep the schedule running. Refused with mode null, which clears the ceiling too.",
         },
       },
       required: ["nestId", "agentUserId"],
@@ -6963,7 +6966,8 @@ async function _handleToolCall(
         // The cadence only travels with autonomous: the server ignores it on
         // reactive, and sending it there reads as a schedule that was never set.
         // The model ceiling travels with either mode, since assigned and due
-        // work runs on a reactive nest too. A clear (null) carries nothing.
+        // work runs on a reactive nest too. A clear (null) carries nothing, and
+        // the schema refuses a ceiling sent with one.
         const complexity = parsed.mode !== null && parsed.complexity
           ? { complexity: parsed.complexity }
           : {};

@@ -265,20 +265,6 @@ describe("agent mode tools", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("nestr_set_agent_mode sends no model ceiling on a clear", async () => {
-    mockFetch.mockResolvedValue(mockResponse(200, {
-      status: "success",
-      data: { agentUserId: "bot-1", nestId: "proj-3", cleared: true },
-    }));
-
-    const result = await handleToolCall(client, "nestr_set_agent_mode", {
-      nestId: "proj-3", agentUserId: "bot-1", mode: null, complexity: "hard",
-    });
-    expect(result.isError).toBeFalsy();
-    const [, opts] = mockFetch.mock.calls[0];
-    expect(JSON.parse(opts.body)).toEqual({ mode: null });
-  });
-
   it("nestr_set_agent_mode sends only the model ceiling when no mode is given", async () => {
     mockFetch.mockResolvedValue(mockResponse(200, {
       status: "success",
@@ -312,6 +298,16 @@ describe("agent mode tools", () => {
     });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("need mode autonomous");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("nestr_set_agent_mode refuses a model ceiling sent with a clear before calling the server", async () => {
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: null, complexity: "easy",
+    });
+    expect(result.isError).toBe(true);
+    expect(parseResult(result.content[0].text).code).toBe("VALIDATION");
+    expect(result.content[0].text).toContain("clears this nest's own setting, ceiling included");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
