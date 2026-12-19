@@ -1095,12 +1095,10 @@ export class NestrClient {
           break;
         case "AUTH_SCOPE_INSUFFICIENT":
           error.hint =
-            "Token is valid but lacks permission for this action. Do not retry. " +
-            "Common causes (in order of likelihood): " +
-            "(a) the OAuth token is bound to a specific workspace and you tried to read a different one — " +
-            "call nestr_get_me or nestr_list_workspaces to see the accessible workspaces; if broader access is needed, " +
-            "the user must re-authorize without picking a workspace at the consent screen. " +
-            "(b) the user's role doesn't include this action.";
+            "Token is valid, but this request was refused. Do not retry. " +
+            "The item may not exist, may be private to others, may be outside the token's workspace, " +
+            "or your role may not include this action. " +
+            "Call nestr_get_me or nestr_list_workspaces if you need to check which workspaces are accessible.";
           break;
         case "APP_DISABLED":
           error.hint = "Enable this app in workspace settings > Apps.";

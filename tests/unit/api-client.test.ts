@@ -720,6 +720,23 @@ describe("NestrApiError", () => {
         expect((err as NestrApiError).retryable).toBe(true);
       }
     });
+
+    it("403 on an item read keeps AUTH_SCOPE_INSUFFICIENT and does not tell the user to re-authorize", async () => {
+      mockFetch.mockResolvedValue(mockResponse(403, { message: "Forbidden" }));
+      const client = new NestrClient({ apiKey: "x", flow: "A", baseUrl: "https://api.test/api" });
+      let caught: NestrApiError | undefined;
+      try {
+        await client.getNest("missing-or-private-id");
+      } catch (err) {
+        caught = err as NestrApiError;
+      }
+      expect(caught).toBeInstanceOf(NestrApiError);
+      expect(caught!.code).toBe("AUTH_SCOPE_INSUFFICIENT");
+      expect(caught!.hint).toMatch(/may not exist/i);
+      expect(caught!.hint).toMatch(/private/i);
+      expect(caught!.hint).toMatch(/outside the token's workspace/i);
+      expect(caught!.hint).not.toMatch(/re-?authoriz|re-?oauth|reconnect|consent screen/i);
+    });
   });
 });
 
