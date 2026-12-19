@@ -633,6 +633,12 @@ export interface ConnectionListing {
  */
 export type AgentRecheck = string;
 
+/**
+ * Ceiling on how capable a model an agent's runs on a nest may use. "auto"
+ * sets no ceiling, except that scheduled runs stop at medium.
+ */
+export type AgentComplexity = "auto" | "easy" | "medium" | "hard";
+
 /** One agent's operating mode on one nest (GET /nests/:id/agents/:userId/mode). */
 export interface AgentMode {
   agentUserId: string;
@@ -645,6 +651,8 @@ export interface AgentMode {
   tzid?: string | null;
   /** The next time the schedule fires. null for continuous, reactive, or an ended schedule. */
   nextRunAt?: string | null;
+  /** Ceiling on the model the agent's runs on this nest may use. "auto" when nothing is set. */
+  complexity?: AgentComplexity;
   /** own: set on this nest. inherited: from an ancestor role or circle. default: nothing set. */
   source: "own" | "inherited" | "default";
 }
@@ -3624,10 +3632,12 @@ export class NestrClient {
     nestId: string,
     agentUserId: string,
     body: {
-      mode: "reactive" | "autonomous" | null;
+      /** Left out to change only the ceiling, which keeps the schedule running. */
+      mode?: "reactive" | "autonomous" | null;
       recheck?: AgentRecheck;
       start?: string;
       tzid?: string;
+      complexity?: AgentComplexity;
     }
   ): Promise<{ result: Record<string, unknown>; hints?: unknown[] }> {
     // The envelope's hints are kept: the server answers every set with the one

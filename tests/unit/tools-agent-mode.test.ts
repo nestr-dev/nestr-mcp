@@ -202,6 +202,144 @@ describe("agent mode tools", () => {
     expect(parseResult(result.content[0].text)).toEqual(mode);
   });
 
+  it("nestr_set_agent_mode sends the model ceiling with autonomous", async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, {
+      status: "success",
+      data: { agentUserId: "bot-1", nestId: "proj-3", mode: "autonomous", recheck: "FREQ=DAILY;INTERVAL=1", complexity: "easy" },
+    }));
+
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "autonomous", recheck: "daily", complexity: "easy",
+    });
+    expect(result.isError).toBeFalsy();
+    const [, opts] = mockFetch.mock.calls[0];
+    expect(JSON.parse(opts.body)).toEqual({ mode: "autonomous", recheck: "daily", complexity: "easy" });
+    expect(parseResult(result.content[0].text).complexity).toBe("easy");
+  });
+
+  it("nestr_set_agent_mode sends the model ceiling with reactive", async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, {
+      status: "success",
+      data: { agentUserId: "bot-1", nestId: "proj-3", mode: "reactive", recheck: null, complexity: "hard" },
+    }));
+
+    await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "reactive", complexity: "hard",
+    });
+    const [, opts] = mockFetch.mock.calls[0];
+    expect(JSON.parse(opts.body)).toEqual({ mode: "reactive", complexity: "hard" });
+  });
+
+  it.each(["auto", "easy", "medium", "hard"])("nestr_set_agent_mode accepts the ceiling %s", async (complexity) => {
+    mockFetch.mockResolvedValue(mockResponse(200, { status: "success", data: { complexity } }));
+
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "reactive", complexity,
+    });
+    expect(result.isError).toBeFalsy();
+    const [, opts] = mockFetch.mock.calls[0];
+    expect(JSON.parse(opts.body).complexity).toBe(complexity);
+  });
+
+  it("nestr_set_agent_mode leaves the model ceiling out of the body when none is given", async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, { status: "success", data: { complexity: "auto" } }));
+
+    await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "autonomous", recheck: "daily",
+    });
+    await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "reactive",
+    });
+    for (const [, opts] of mockFetch.mock.calls) {
+      expect("complexity" in JSON.parse(opts.body)).toBe(false);
+    }
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("nestr_set_agent_mode refuses a model ceiling that is not one of the four before calling the server", async () => {
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: "reactive", complexity: "extreme",
+    });
+    expect(result.isError).toBe(true);
+    expect(parseResult(result.content[0].text).code).toBe("VALIDATION");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("nestr_set_agent_mode sends no model ceiling on a clear", async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, {
+      status: "success",
+      data: { agentUserId: "bot-1", nestId: "proj-3", cleared: true },
+    }));
+
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", mode: null, complexity: "hard",
+    });
+    expect(result.isError).toBeFalsy();
+    const [, opts] = mockFetch.mock.calls[0];
+    expect(JSON.parse(opts.body)).toEqual({ mode: null });
+  });
+
+  it("nestr_set_agent_mode sends only the model ceiling when no mode is given", async () => {
+    mockFetch.mockResolvedValue(mockResponse(200, {
+      status: "success",
+      data: { agentUserId: "bot-1", nestId: "proj-3", mode: "autonomous", recheck: "FREQ=DAILY;INTERVAL=1", complexity: "medium" },
+    }));
+
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", complexity: "medium",
+    });
+    expect(result.isError).toBeFalsy();
+    const [url, opts] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://api.test.io/api/nests/proj-3/agents/bot-1/mode");
+    expect(opts.method).toBe("PUT");
+    // No mode key: repeating the mode and cadence would restart the schedule.
+    expect(JSON.parse(opts.body)).toEqual({ complexity: "medium" });
+  });
+
+  it("nestr_set_agent_mode refuses a call with neither mode nor model ceiling before calling the server", async () => {
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1",
+    });
+    expect(result.isError).toBe(true);
+    expect(parseResult(result.content[0].text).code).toBe("VALIDATION");
+    expect(result.content[0].text).toContain("Pass mode, complexity, or both");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("nestr_set_agent_mode refuses a schedule field with no mode before calling the server", async () => {
+    const result = await handleToolCall(client, "nestr_set_agent_mode", {
+      nestId: "proj-3", agentUserId: "bot-1", complexity: "easy", recheck: "daily",
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("need mode autonomous");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("nestr_get_agent_mode passes the model ceiling through", async () => {
+    const mode = {
+      agentUserId: "bot-1", nestId: "role-7", mode: "reactive", recheck: null, complexity: "auto", source: "default",
+    };
+    mockFetch.mockResolvedValue(mockResponse(200, { status: "success", data: mode }));
+    const result = await handleToolCall(client, "nestr_get_agent_mode", {
+      nestId: "role-7", agentUserId: "bot-1",
+    });
+    expect(parseResult(result.content[0].text).complexity).toBe("auto");
+  });
+
+  it("both descriptions and the input schema say what the model ceiling is", () => {
+    const set = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode");
+    const get = toolDefinitions.find((t) => t.name === "nestr_get_agent_mode");
+    expect(set?.description).toContain("`complexity` is a ceiling");
+    expect(set?.description).toContain("never forces a more expensive model");
+    expect(get?.description).toContain("`complexity`");
+    const props = (set?.inputSchema as { properties: Record<string, { enum?: unknown }> }).properties;
+    expect(props.complexity.enum).toEqual(["auto", "easy", "medium", "hard"]);
+    expect(set?.description).toContain("pass `complexity` alone");
+    expect(set?.description).toContain("restarts the schedule");
+    expect((set?.inputSchema as { required: string[] }).required).toEqual(["nestId", "agentUserId"]);
+    expect(`${set?.description}${get?.description}`).not.toContain("\u2014");
+  });
+
   it("the set description tells the model where the time of day goes", () => {
     const def = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode");
     expect(def?.description).toContain("RRULE");
