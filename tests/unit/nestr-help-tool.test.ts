@@ -407,6 +407,15 @@ describe("nestr_help tool", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1); // article only — nothing selected to fetch
   });
 
+  it("documents 403 AUTH_SCOPE_INSUFFICIENT without assuming a wrong workspace", async () => {
+    const result = await handleToolCall(client, "nestr_help", { topic: "authentication" });
+    expect(result.isError).toBeUndefined();
+    const text = textOf(result);
+    expect(text).toContain("doesn't exist or is private to others");
+    expect(text).not.toMatch(/almost always means the token is scoped to a different workspace/i);
+    expect(text).toMatch(/only\*\*? when the user clearly means a different workspace/i);
+  });
+
   it("returns a clear unknown-topic message when both internal and article lookup miss", async () => {
     mockFetch.mockResolvedValueOnce(errorResponse(404, "Not Found"));
 

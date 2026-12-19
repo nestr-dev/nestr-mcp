@@ -1844,10 +1844,10 @@ When the user picks a workspace at the OAuth consent screen, the issued token is
 
 If the user wants the agent to see all of their workspaces, they should pick **"My full account"** at the consent screen instead of selecting a specific workspace. That issues a user-scoped token with no nest ceiling.
 
-**How agents should react to a workspace-scope error:**
+**How agents should react to a 403 (\`AUTH_SCOPE_INSUFFICIENT\`):**
 
-- A 403 with \`code: "AUTH_SCOPE_INSUFFICIENT"\` on a workspace lookup almost always means the token is scoped to a different workspace, not that the user lacks the underlying permission.
-- Call \`nestr_list_workspaces\` or \`nestr_get_me\` to see what *is* in scope. If the resource the user named lives in a different workspace, ask them to re-authorize without picking a workspace.
+- A 403 with \`code: "AUTH_SCOPE_INSUFFICIENT"\` does not necessarily mean the token is scoped to the wrong workspace. A 403 on an item can also mean the item doesn't exist or is private to others, or that the caller's role doesn't include the action.
+- Call \`nestr_list_workspaces\` or \`nestr_get_me\` to see what *is* in scope. Suggest re-authorizing without picking a workspace **only** when the user clearly means a different workspace than the one the token can access.
 - Personal API keys and workspace API keys do **not** have this ceiling — they keep their pre-existing access model.
 
 ### Which method to choose?
