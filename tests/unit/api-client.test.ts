@@ -735,6 +735,7 @@ describe("NestrApiError", () => {
       expect(caught!.hint).toMatch(/may not exist/i);
       expect(caught!.hint).toMatch(/private/i);
       expect(caught!.hint).toMatch(/outside the token's workspace/i);
+      expect(caught!.hint).toMatch(/role may not include this action/i);
       expect(caught!.hint).not.toMatch(/re-?authoriz|re-?oauth|reconnect|consent screen/i);
     });
   });
