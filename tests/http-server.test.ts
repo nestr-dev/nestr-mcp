@@ -801,6 +801,148 @@ describe("HTTP Server", () => {
     });
   });
 
+  // ─── Per-install token rows (client_instance_id) ──────────────────
+  // Every MCP client reaches Nestr through this server's one upstream OAuth
+  // client, so Nestr tells installs apart only by client_instance_id. Without
+  // it, two installs of the same client for one user (Claude Code on two
+  // machines) share a token row, and the second login signs the first out.
+
+  describe("client_instance_id forwarding", () => {
+    // Nestr's sanitiser: anything else is silently treated as "not sent".
+    const NESTR_INSTANCE_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+    // Straight into the store: /oauth/register allows 10 calls an hour per IP,
+    // and this file already spends most of them.
+    let registered = 0;
+    async function register(clientName = "claude-code"): Promise<string> {
+      const clientId = `mcp-instance-test-${++registered}`;
+      await mockStore.registerClient({
+        client_id: clientId,
+        client_name: clientName,
+        redirect_uris: ["http://localhost:3000/callback"],
+        grant_types: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        registered_at: Date.now(),
+      });
+      return clientId;
+    }
+
+    async function authorize(clientId: string, extra: Record<string, string> = {}): Promise<URL> {
+      const res = await request(app)
+        .get("/oauth/authorize")
+        .query({
+          client_id: clientId,
+          redirect_uri: "http://localhost:3000/callback",
+          response_type: "code",
+          state: `state-${clientId}`,
+          code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+          code_challenge_method: "S256",
+          ...extra,
+        });
+      expect(res.status).toBe(302);
+      return new URL(res.headers.location);
+    }
+
+    function stubUpstream() {
+      const mockFetch = vi.fn().mockResolvedValue({
+        status: 200,
+        json: async () => ({ ok: true }),
+      });
+      vi.stubGlobal("fetch", mockFetch);
+      return mockFetch;
+    }
+
+    function sentBody(mockFetch: ReturnType<typeof vi.fn>): URLSearchParams {
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      return mockFetch.mock.calls[0][1].body as URLSearchParams;
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      delete process.env.NESTR_OAUTH_CLIENT_ID;
+    });
+
+    it("issues registration ids that Nestr accepts as an instance id", async () => {
+      const res = await request(app)
+        .post("/oauth/register")
+        .set("Content-Type", "application/json")
+        .send({ client_name: "claude-code", redirect_uris: ["http://localhost:3000/callback"] });
+
+      expect(res.status).toBe(201);
+      expect(res.body.client_id).toMatch(NESTR_INSTANCE_ID_PATTERN);
+    });
+
+    it("sends the registration's client_id upstream as client_instance_id at authorize", async () => {
+      const clientId = await register();
+      const upstream = await authorize(clientId);
+
+      expect(upstream.pathname).toBe("/dialog/oauth");
+      expect(upstream.searchParams.get("client_instance_id")).toBe(clientId);
+      expect(upstream.searchParams.get("client_consumer")).toBe("claude-code");
+    });
+
+    it("gives two installs of the same client different instance ids", async () => {
+      const first = await authorize(await register("claude-code"));
+      const second = await authorize(await register("claude-code"));
+
+      expect(first.searchParams.get("client_consumer")).toBe(second.searchParams.get("client_consumer"));
+      expect(first.searchParams.get("client_instance_id")).not.toBe(second.searchParams.get("client_instance_id"));
+    });
+
+    it("ignores a client_instance_id the caller puts on the authorize URL", async () => {
+      const clientId = await register();
+      const upstream = await authorize(clientId, { client_instance_id: "someone-elses-install" });
+
+      expect(upstream.searchParams.getAll("client_instance_id")).toEqual([clientId]);
+    });
+
+    it("sends client_instance_id with a device request from a dynamic registration", async () => {
+      process.env.NESTR_OAUTH_CLIENT_ID = "nestr-mcp";
+      const clientId = await register();
+      const mockFetch = stubUpstream();
+
+      const res = await request(app)
+        .post("/oauth/device")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .send(`client_id=${clientId}`);
+
+      expect(res.status).toBe(200);
+      const body = sentBody(mockFetch);
+      expect(body.get("client_id")).toBe("nestr-mcp");
+      expect(body.get("client_instance_id")).toBe(clientId);
+      expect(body.get("client_consumer")).toBe("claude-code");
+    });
+
+    it("sends no client_instance_id with a device request on the server's own client_id", async () => {
+      process.env.NESTR_OAUTH_CLIENT_ID = "nestr-mcp";
+      const mockFetch = stubUpstream();
+
+      const res = await request(app)
+        .post("/oauth/device")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .send("client_id=nestr-mcp");
+
+      expect(res.status).toBe(200);
+      expect(sentBody(mockFetch).has("client_instance_id")).toBe(false);
+    });
+
+    it("leaves the refresh request as it was: Nestr keeps the row's own instance id", async () => {
+      const clientId = await register();
+      const mockFetch = stubUpstream();
+
+      const res = await request(app)
+        .post("/oauth/token")
+        .set("Content-Type", "application/x-www-form-urlencoded")
+        .send(`grant_type=refresh_token&refresh_token=legacy-refresh&client_id=${clientId}`);
+
+      expect(res.status).toBe(200);
+      const body = sentBody(mockFetch);
+      expect(body.get("refresh_token")).toBe("legacy-refresh");
+      expect(body.has("client_instance_id")).toBe(false);
+    });
+  });
+
   // ─── DELETE /mcp ──────────────────────────────────────────────────
 
   describe("DELETE /mcp", () => {
