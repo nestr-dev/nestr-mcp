@@ -2431,7 +2431,7 @@ export const schemas = {
     mode: z.enum(["reactive", "autonomous"]).nullable().optional()
       .describe("reactive (acts when triggered) or autonomous (works on a cadence). null clears this nest's own setting so it inherits again. Omit it to change only complexity."),
     recheck: z.string().min(1).optional()
-      .describe("Required when mode is autonomous. \"continuous\" works the item until done or blocked. Otherwise an RRULE such as FREQ=DAILY or FREQ=WEEKLY;BYDAY=MO,WE,FR; hourly, daily and weekly are accepted as shorthand. Nothing more often than hourly."),
+      .describe("Required when mode is autonomous. An RRULE such as FREQ=DAILY or FREQ=WEEKLY;BYDAY=MO,WE,FR; hourly, daily and weekly are accepted as shorthand. Nothing more often than hourly: there is no continuous cadence."),
     start: z.string().optional()
       .describe("ISO date-time the schedule starts at. It also sets the time of day the schedule runs at. A value with no offset is read as local time in tzid. Defaults to now."),
     tzid: z.string().optional()
@@ -4652,7 +4652,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_agent_mode",
-    description: "How one agent operates on one nest: reactive (acts when mentioned, messaged or handed work) or autonomous on a cadence. `recheck` is \"continuous\" or an RRULE; `start` and `tzid` anchor it and `nextRunAt` is when it fires next. The mode is always per nest, never a setting of the agent as a whole, and items inherit it from their role or circle unless they set their own. `source` says which: own, inherited, or default. `complexity` is the ceiling on how capable a model the agent's runs on this nest may use: easy, medium, hard, or auto when nothing is set (see nestr_set_agent_mode).",
+    description: "How one agent operates on one nest: reactive (acts when mentioned, messaged or handed work) or autonomous on a cadence. `recheck` is an RRULE; `start` and `tzid` anchor it and `nextRunAt` is when it fires next. The mode is always per nest, never a setting of the agent as a whole, and items inherit it from their role or circle unless they set their own. `source` says which: own, inherited, or default. `complexity` is the ceiling on how capable a model the agent's runs on this nest may use: easy, medium, hard, or auto when nothing is set (see nestr_set_agent_mode).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4665,7 +4665,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_agent_mode",
-    description: "Set how one agent operates on one nest: reactive, or autonomous on a cadence. The cadence (`recheck`) is \"continuous\" or an RRULE. Put the time of day in `start` and the zone in `tzid`, never in BYHOUR: weekdays at 09:00 Amsterdam time is recheck FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR with start 2026-10-12T09:00:00+02:00 and tzid Europe/Amsterdam. Applies to this nest and to the items under it that set nothing of their own; mode null clears this nest's own setting. A cadence re-checks one item until it is done, so it fits keeping an open-ended role or project moving. For a job that should happen again and again, such as a weekly report, do not use a cadence: create a task assigned to the agent with a due date and set a repeat with nestr_set_recurrence, so each occurrence runs when it comes due. `complexity` is a ceiling on how capable a model the agent's runs on this nest may use, set per nest like the mode and the cadence. easy is always the cheapest model. medium is the cheapest or the mid model, chosen per run. hard is any model, chosen per run. auto is chosen per run with no ceiling, except that scheduled runs stop at medium. It never forces a more expensive model: within the ceiling an easy run still gets a cheaper one. Suggest easy or medium for a repetitive scheduled job, and hard for a scheduled job that needs deep reasoning. It covers the agent's own runs on the nest (scheduled, assigned and due work) under either mode, not a person chatting with the agent. To change only the ceiling, pass `complexity` alone with no mode: sending the mode and cadence again restarts the schedule from now. You need assign rights on the nest.",
+    description: "Set how one agent operates on one nest: reactive, or autonomous on a cadence. The cadence (`recheck`) is an RRULE, or hourly, daily or weekly as shorthand; nothing runs more often than hourly. Put the time of day in `start` and the zone in `tzid`, never in BYHOUR: weekdays at 09:00 Amsterdam time is recheck FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR with start 2026-10-12T09:00:00+02:00 and tzid Europe/Amsterdam. Applies to this nest and to the items under it that set nothing of their own; mode null clears this nest's own setting. A cadence re-checks one item until it is done, so it fits keeping an open-ended role or project moving. For a job that should happen again and again, such as a weekly report, do not use a cadence: create a task assigned to the agent with a due date and set a repeat with nestr_set_recurrence, so each occurrence runs when it comes due. `complexity` is a ceiling on how capable a model the agent's runs on this nest may use, set per nest like the mode and the cadence. easy is always the cheapest model. medium is the cheapest or the mid model, chosen per run. hard is any model, chosen per run. auto is chosen per run with no ceiling, except that scheduled runs stop at medium. It never forces a more expensive model: within the ceiling an easy run still gets a cheaper one. Suggest easy or medium for a repetitive scheduled job, and hard for a scheduled job that needs deep reasoning. It covers the agent's own runs on the nest (scheduled, assigned and due work) under either mode, not a person chatting with the agent. To change only the ceiling, pass `complexity` alone with no mode: sending the mode and cadence again restarts the schedule from now. You need assign rights on the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4678,7 +4678,7 @@ export const toolDefinitions = [
         },
         recheck: {
           type: "string",
-          description: "Required when mode is autonomous. \"continuous\", or an RRULE such as FREQ=WEEKLY;BYDAY=MO,WE,FR. hourly, daily and weekly are accepted as shorthand.",
+          description: "Required when mode is autonomous. An RRULE such as FREQ=WEEKLY;BYDAY=MO,WE,FR. hourly, daily and weekly are accepted as shorthand. Nothing more often than hourly.",
         },
         start: {
           type: "string",
