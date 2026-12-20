@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { handleToolCall, toolDefinitions } from "../../src/tools/index.js";
+import { handleToolCall, schemas, toolDefinitions } from "../../src/tools/index.js";
 import { NestrClient } from "../../src/api/client.js";
 
 function mockResponse(status: number, body: unknown) {
@@ -345,5 +345,27 @@ describe("agent mode tools", () => {
     expect(props.tzid).toBeDefined();
     expect((props.start as { description: string }).description).toContain("no offset");
     expect((props.recheck as { enum?: unknown }).enum).toBeUndefined();
+  });
+
+  // The continuous cadence is retired, and the server refuses anything faster
+  // than every 15 minutes. Wording that drifts back sends an assistant to a
+  // rule the server turns down.
+  it("the descriptions state the 15-minute floor and never offer continuous", () => {
+    const set = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode");
+    const get = toolDefinitions.find((t) => t.name === "nestr_get_agent_mode");
+    const props = (set?.inputSchema as { properties: Record<string, { description: string }> }).properties;
+    const advertised = [set?.description, get?.description, props.recheck.description];
+    advertised.forEach((text) => {
+      expect(text).toBeTruthy();
+      expect(text).not.toMatch(/continuous/i);
+    });
+    expect(set?.description).toContain("The fastest is every 15 minutes (FREQ=MINUTELY;INTERVAL=15)");
+    expect(props.recheck.description).toContain("Nothing more often than every 15 minutes");
+    expect(props.recheck.description).toContain("FREQ=MINUTELY;INTERVAL=15");
+
+    // The validation schema may name the word only to say it is gone.
+    const validated = schemas.setAgentMode.shape.recheck.description ?? "";
+    expect(validated).toContain("Nothing more often than every 15 minutes");
+    expect(validated.replace("there is no continuous cadence", "")).not.toMatch(/continuous/i);
   });
 });

@@ -627,7 +627,7 @@ export interface ConnectionListing {
 }
 
 /**
- * An autonomous agent's cadence on a nest: "continuous", or an RRULE such as
+ * An autonomous agent's cadence on a nest: an RRULE such as
  * "FREQ=WEEKLY;BYDAY=MO". "hourly", "daily" and "weekly" are accepted as shorthand
  * when setting; the server always answers with the rule.
  */
@@ -649,7 +649,7 @@ export interface AgentMode {
   start?: string | null;
   /** IANA zone the schedule keeps its local time in. */
   tzid?: string | null;
-  /** The next time the schedule fires. null for continuous, reactive, or an ended schedule. */
+  /** The next time the schedule fires. null for reactive or an ended schedule. */
   nextRunAt?: string | null;
   /** Ceiling on the model the agent's runs on this nest may use. "auto" when nothing is set. */
   complexity?: AgentComplexity;
