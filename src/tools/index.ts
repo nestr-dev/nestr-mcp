@@ -5080,7 +5080,7 @@ async function _handleToolCall(
       case "nestr_help": {
         const parsed = schemas.help.parse(args);
         const { HELP_TOPICS } = await import("../help/topics.js");
-        const { relatedArticlesForTopic, relatedTopicForArticle } = await import("../help/cross-links.js");
+        const { isKnownArticleSlug, relatedArticlesForTopic, relatedTopicForArticle } = await import("../help/cross-links.js");
         const { topicsForQuery } = await import("../help/topic-keywords.js");
 
         // Topics the caller's own vocabulary points at, e.g. "snooze" for
@@ -5160,8 +5160,10 @@ async function _handleToolCall(
         }
         // "snooze" is not a topic key and not an article slug, but it is how
         // people ask for scheduled-changes. Serve the topic its vocabulary
-        // points at rather than failing the fetch.
-        const matchedTopics = keywordTopics(topic);
+        // points at rather than failing the fetch. A known article slug skips
+        // this: "focus-today-waiting-due-and-snooze" holds the word "snooze" but
+        // asks for that article.
+        const matchedTopics = isKnownArticleSlug(topic) ? [] : keywordTopics(topic);
         if (matchedTopics.length > 0) {
           const key = matchedTopics[0];
           const alsoLine = topicSuggestionLine(topic, matchedTopics.slice(1));

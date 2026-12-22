@@ -65,6 +65,16 @@ export const ARTICLE_TO_TOPIC: Record<string, string> = {
   "pricing-plans-what-you-pay-for": "pricing",
 };
 
+const KNOWN_ARTICLE_SLUGS = new Set([
+  ...Object.values(TOPIC_TO_ARTICLES).flat(),
+  ...Object.keys(ARTICLE_TO_TOPIC),
+]);
+
+/** Whether this is the slug of an article we link to, so it names that article and nothing else. */
+export function isKnownArticleSlug(slug: string): boolean {
+  return KNOWN_ARTICLE_SLUGS.has(slug.replace(/^\/+|\/+$/g, ""));
+}
+
 /** Public help articles that go deeper on a curated internal topic. */
 export function relatedArticlesForTopic(topicKey: string): string[] {
   return TOPIC_TO_ARTICLES[topicKey] ?? [];
