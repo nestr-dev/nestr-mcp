@@ -25,7 +25,7 @@ export const TOPIC_KEYWORDS: Record<string, string[]> = {
   "daily-plan": [
     "snooze", "snoozed", "snoozes", "snoozing",
     "postpone", "postpones", "postponed", "postponing",
-    "daily plan", "today list", "waiting list", "due list", "focus panel",
+    "daily plan", "today list", "waiting list", "due list", "focus panel", "focus list", "overdue",
   ],
 };
 
