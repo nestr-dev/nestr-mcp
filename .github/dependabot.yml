@@ -14,6 +14,10 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # The types follow engines.node (>=22), so stay on 22.x until that moves.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     labels:
       - dependencies
 
