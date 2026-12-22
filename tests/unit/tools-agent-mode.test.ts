@@ -129,7 +129,7 @@ describe("agent mode tools", () => {
     // disagree the model picks one, and a repeat rule every two hours leaves a
     // new task behind for every check.
     const description = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode")?.description ?? "";
-    expect(description).toMatch(/more often than daily[^.]*on that task and never on the role/);
+    expect(description).toMatch(/more often than daily[^.]*set the cadence on that task and never on the role/);
     expect(description).toMatch(/not to be completed/);
     expect(description).toMatch(/daily or less often[^.]*do not use a cadence/);
   });
