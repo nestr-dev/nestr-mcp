@@ -14,6 +14,7 @@
 
 import { randomBytes, createHash } from "node:crypto";
 import { getOAuthConfig } from "./config.js";
+import { signedConsentParams } from "./consent.js";
 import {
   getStore,
   type PendingAuthWithPKCE,
@@ -101,6 +102,8 @@ export function generateState(): string {
  */
 export interface AuthorizationRequestParams {
   clientId: string;
+  /** The name the client registered with, shown on Nestr's consent page */
+  clientName?: string;
   redirectUri: string;
   scope?: string;
   /** Validated `resource` values (RFC 8707), kept to check the token request against */
@@ -178,6 +181,15 @@ export async function createAuthorizationRequest(
       state,
       scope: config.scopes.join(" "),
       ...upstreamChallenge(upstreamVerifier),
+      // No MCP client here: the token goes to our own landing page. Say so, or
+      // Nestr would warn about an unknown app on our own sign-in button.
+      ...signedConsentParams({
+        clientId: config.clientId,
+        clientSecret: config.clientSecret,
+        state,
+        clientName: "Nestr MCP",
+        redirectUri: redirectUriOrParams,
+      }),
     });
 
     const authUrl = `${config.authorizationEndpoint}?${urlParams}`;
@@ -224,6 +236,13 @@ export async function createAuthorizationRequest(
     state,
     scope: params.scope || config.scopes.join(" "),
     ...upstreamChallenge(upstreamVerifier),
+    ...signedConsentParams({
+      clientId: nestrClientId,
+      clientSecret: config.clientSecret,
+      state,
+      clientName: params.clientName,
+      redirectUri: params.redirectUri, // The MCP client's, where the user ends up
+    }),
   });
 
   // Pass client_consumer to Nestr for token metadata (identifies MCP client like claude-code, cursor)

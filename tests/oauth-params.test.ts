@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import request from "supertest";
 import { createMockStore } from "./helpers/mock-store.js";
 
@@ -716,5 +716,72 @@ describe("scope", () => {
       .send({ redirect_uris: [REDIRECT], scope });
     expect(res.status).toBe(201);
     expect(res.body.scope).toBe(registered);
+  });
+});
+
+describe("GET /oauth/authorize — signed details for Nestr's consent page", () => {
+  const SECRET = "nestr-client-secret";
+
+  beforeEach(() => void vi.stubEnv("NESTR_OAUTH_CLIENT_SECRET", SECRET));
+  afterEach(() => void vi.stubEnv("NESTR_OAUTH_CLIENT_SECRET", undefined));
+
+  const consentOf = (url: URL) =>
+    Object.fromEntries([...url.searchParams].filter(([name]) => name.startsWith("consent_")));
+
+  /** What Nestr computes from the URL it receives. */
+  function expectedSignature({ searchParams: p }: URL): string {
+    const key = createHmac("sha256", SECRET).update("nestr-consent-v1").digest();
+    const names = ["client_id", "state", "consent_client_name", "consent_redirect_host"];
+    return createHmac("sha256", key)
+      .update(`v1\n${names.map((name) => p.get(name)).join("\n")}`)
+      .digest("base64url");
+  }
+
+  it("sends the registered name and the host the client returns to", async () => {
+    const url = await start();
+    expect(consentOf(url)).toEqual({
+      consent_v: "1",
+      consent_client_name: "test",
+      consent_redirect_host: "localhost:3000",
+      consent_sig: expectedSignature(url),
+    });
+    expect(url.searchParams.get("client_id")).toBe("nestr-mcp");
+    expect(url.searchParams.get("state")).not.toBe("client-state");
+  });
+
+  it("ignores details the caller puts on the request", async () => {
+    const url = await start({
+      client_consumer: "claude",
+      consent_client_name: "Claude",
+      consent_redirect_host: "claude.ai",
+      consent_sig: "forged",
+    });
+    expect(consentOf(url)).toEqual({
+      consent_v: "1",
+      consent_client_name: "test",
+      consent_redirect_host: "localhost:3000",
+      consent_sig: expectedSignature(url),
+    });
+  });
+
+  it("names this server for the landing page, which has no MCP client", async () => {
+    const url = await startBrowserFlow();
+    expect(consentOf(url)).toEqual({
+      consent_v: "1",
+      consent_client_name: "Nestr MCP",
+      consent_redirect_host: new URL(url.searchParams.get("redirect_uri")!).host,
+      consent_sig: expectedSignature(url),
+    });
+  });
+
+  it("never puts the client secret in the URL", async () => {
+    expect((await start()).href).not.toContain(SECRET);
+    expect((await startBrowserFlow()).href).not.toContain(SECRET);
+  });
+
+  it("sends nothing without a client secret", async () => {
+    vi.stubEnv("NESTR_OAUTH_CLIENT_SECRET", undefined);
+    expect(consentOf(await start())).toEqual({});
+    expect(consentOf(await startBrowserFlow())).toEqual({});
   });
 });

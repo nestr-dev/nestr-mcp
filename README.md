@@ -281,6 +281,8 @@ These are used when running the HTTP server for hosted deployments:
 | `TRUST_PROXY_HOPS` | Number of reverse proxies in front of the server. Sets Express `trust proxy`, which decides the client IP used for rate limiting: the `X-Forwarded-For` entry this many places from the right (`1` = the rightmost). Must equal the real number of proxies, since a higher value lets clients choose their own IP. Non-negative integer only; anything else logs a warning and uses `1`. | `1` |
 | `GTM_ID` | Google Tag Manager container ID for landing page | - |
 
+**Nestr's consent page:** when a user signs in through your server, it tells Nestr which app is asking and where the user returns to, signed with `NESTR_OAUTH_CLIENT_SECRET`. This needs no new configuration. Nestr is going to show a warning on sign-ins without these signed details, which includes servers running version 0.2.19 or older and servers without a client secret. Users can still continue past it; upgrade to avoid it.
+
 ### Analytics (Optional)
 
 Server-side analytics options:

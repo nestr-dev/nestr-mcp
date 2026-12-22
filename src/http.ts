@@ -575,6 +575,7 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
 
       const { authUrl } = await createAuthorizationRequest({
         clientId,
+        clientName: client.client_name,
         redirectUri, // MCP client's redirect_uri (stored for later)
         scope: resolveScope(scope, client.scope),
         resource: checkedResource.resource,
