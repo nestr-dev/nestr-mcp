@@ -77,6 +77,18 @@ describe("nestr_help tool", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "focus-today-waiting-due-and-snooze",
+    "/focus-today-waiting-due-and-snooze/",
+  ])("opens the Focus article by its slug %s, though the slug holds the word snooze", async (topic) => {
+    mockFetch.mockResolvedValueOnce(htmlResponse("<html><body><h1>Focus</h1><p>Your day in one panel.</p></body></html>"));
+
+    const text = textOf(await handleToolCall(client, "nestr_help", { topic }));
+    expect(text).toContain('_Resolved as: help article "focus-today-waiting-due-and-snooze"');
+    expect(text).toContain("Your day in one panel.");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("offers the snooze topics alongside article hits in search mode", async () => {
     const sitemap = `<urlset>
   <url><loc>https://nestr.io/help/articles/projects-and-todos-creating-tracking-managing-work</loc></url>

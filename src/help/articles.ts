@@ -118,11 +118,10 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   // alphabetical tiebreak would hand "change my plan" to the focus article), and
   // "upcoming" and "follow up" hold "up", which is in every "set up ..." question.
   // "daily plan" still lands: "daily" ties with pricing's "plan" and wins the tiebreak.
-  "home-dashboard-widgets-and-daily-briefing": ["dashboards", "old dashboard", "new dashboard", "switch back", "widget", "tile", "tiles", "briefings", "attention"],
+  "home-dashboard-widgets-and-daily-briefing": ["dashboards", "old dashboard", "new dashboard", "widget", "tile", "tiles", "briefings", "attention"],
   "focus-today-waiting-due-and-snooze": ["daily", "waiting list", "snoozed", "snoozing", "unsnooze", "postpone", "defer", "remind", "reminder", "overdue", "priorities", "prioritise", "prioritize"],
   "coaching-app": ["coach", "coaches", "mentor", "mentoring", "nudge", "nudges", "coaching trigger"],
-  "configuring-your-workspace-settings-features-visibility": ["turn off an app"],
-  "notifications-and-email-settings": ["notification", "emails", "turn off emails", "daily email", "digest", "unsubscribe"],
+  "notifications-and-email-settings": ["notification", "emails", "daily email", "digest", "unsubscribe"],
   "customising-your-navigation": ["customise", "customize", "sidebar", "hide", "rearrange"],
   "scrum-agile-app": ["sprint", "sprints", "kanban", "backlog", "burndown", "epic", "epics", "milestone", "milestones", "iteration", "userstory", "story", "stories", "standup", "velocity", "board"],
   "running-meetings-in-nestr": ["daily standup", "meeting", "meetings", "schedule", "scheduling", "recurring", "tactical", "governance", "standup", "retro", "retrospective", "facilitation", "facilitator", "agenda", "minutes", "notes", "pdf", "download", "export", "report", "outcome", "outcomes", "checkin", "check-in", "election", "elections"],
@@ -171,7 +170,7 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   // safety net for a query that does arrive in another language is the
   // empty-result message, which tells the caller the corpus is English and to
   // retry; that covers every article at once instead of this one by hand.
-  "pricing-plans-what-you-pay-for": ["switch plan", "pricing", "price", "prices", "plan", "plans", "billing", "bill", "subscription", "subscribe", "cost", "costs", "how much", "expensive", "cheap", "payment", "pay", "paid", "seat", "seats", "per user", "per seat", "per month", "monthly", "annual", "annually", "yearly", "membership", "invoice", "invoices", "upgrade", "downgrade", "renew", "renewal", "quantity", "licence", "license", "free", "free plan", "trial", "tier", "tiers", "credit", "credits", "ai credit", "ai credits", "top up", "topup", "quote", "budget"],
+  "pricing-plans-what-you-pay-for": ["pricing", "price", "prices", "plan", "plans", "billing", "bill", "subscription", "subscribe", "cost", "costs", "how much", "expensive", "cheap", "payment", "pay", "paid", "seat", "seats", "per user", "per seat", "per month", "monthly", "annual", "annually", "yearly", "membership", "invoice", "invoices", "upgrade", "downgrade", "renew", "renewal", "quantity", "licence", "license", "free", "free plan", "trial", "tier", "tiers", "credit", "credits", "ai credit", "ai credits", "top up", "topup", "quote", "budget"],
   "nestr-search": ["operator", "operators", "syntax", "query", "queries", "search", "find", "filter", "filters", "groupby", "groupbycol", "grouping", "column", "columns", "board", "kanban", "sort", "sorting", "saved"],
   "customising-views": ["view", "views", "layout", "list", "lists", "column", "columns", "board", "kanban", "group", "groupby", "groupbycol", "grouping", "filter", "filters", "sort", "sorting", "display"],
   "customising-tabs": ["tab", "tabs", "saved", "search", "section", "sections", "subtab", "board", "kanban", "column", "columns", "groupbycol", "customise", "customize", "order", "reorder", "ordering", "sort", "position", "move", "arrange", "rearrange", "drag", "left", "right", "first", "last", "pestaña", "pestañas", "scheda", "schede", "orden", "ordenar", "reordenar", "ordine", "ordinare", "mover", "spostare", "izquierda", "sinistra"],
@@ -180,6 +179,28 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   "okrs-app": ["okr", "okrs", "objective", "objectives", "key result", "keyresult", "goal", "goals", "gauge", "target"],
   "rights-management": ["rights", "role rights", "restrict", "restriction", "view only", "viewonly", "read only", "edit rights"],
 };
+
+/**
+ * Phrases that count only when the query holds every one of their words, in any
+ * order. ARTICLE_KEYWORDS cannot do this: each word of a keyword there scores on
+ * its own, so "turn off an app" also took "turn off recurring tasks". Use this
+ * table when a phrase needs a common verb to mean anything. A query word matches
+ * in the singular or with a plural "s".
+ */
+const ARTICLE_PHRASES: Record<string, string[]> = {
+  "configuring-your-workspace-settings-features-visibility": ["turn off app", "turn on app", "turn off feature", "turn on feature"],
+  "home-dashboard-widgets-and-daily-briefing": ["back dashboard"],
+  "notifications-and-email-settings": ["turn off email", "turn off notification", "turn off digest", "turn off reminder"],
+};
+
+/** The article's phrases whose every word is in the query. */
+function matchedPhrases(slug: string, queryTokens: string[]): string[] {
+  return (ARTICLE_PHRASES[slug] ?? []).filter(phrase => {
+    return phrase.split(" ").every(word => {
+      return queryTokens.includes(word) || queryTokens.includes(`${word}s`);
+    });
+  });
+}
 
 /**
  * Classic Levenshtein distance, capped for our needs. Only used to rescue
@@ -288,7 +309,7 @@ export function searchArticleIndex(
   const hits: ArticleSearchHit[] = [];
   for (const entry of entries) {
     const slugWords = fold(entry.slug).replace(/-/g, " ");
-    const keywords = ARTICLE_KEYWORDS[entry.slug] ?? [];
+    const keywords = [...(ARTICLE_KEYWORDS[entry.slug] ?? []), ...matchedPhrases(entry.slug, allTokens)];
     const haystack = fold(keywords.length ? `${slugWords} ${keywords.join(" ")}` : slugWords);
     const words = haystack.split(/\s+/).filter(Boolean);
     let score = 0;
