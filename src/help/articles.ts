@@ -189,8 +189,12 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
  */
 const ARTICLE_PHRASES: Record<string, string[]> = {
   "configuring-your-workspace-settings-features-visibility": ["turn off app", "turn on app", "turn off feature", "turn on feature"],
-  "home-dashboard-widgets-and-daily-briefing": ["back dashboard"],
-  "notifications-and-email-settings": ["turn off email", "turn off notification", "turn off digest", "turn off reminder"],
+  "home-dashboard-widgets-and-daily-briefing": ["back dashboard", "switch dashboard"],
+  "notifications-and-email-settings": [
+    "turn off email", "turn off notification", "turn off digest", "turn off reminder",
+    "turn on email", "turn on notification", "turn on digest", "turn on reminder",
+  ],
+  "pricing-plans-what-you-pay-for": ["switch plan"],
 };
 
 /** The article's phrases whose every word is in the query. */
@@ -287,7 +291,9 @@ export function searchArticleIndex(
   query: string,
   limit = 10,
 ): ArticleSearchHit[] {
+  // "e-mail" would split into "e" and "mail", and neither is the word "email".
   const allTokens = fold(query)
+    .replace(/\be[- ]mail/g, "email")
     .split(/[^a-z0-9]+/)
     .filter(t => t.length >= 2);
   // Words that carry no topic signal are dropped before scoring. They are not
