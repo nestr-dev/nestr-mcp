@@ -1218,11 +1218,11 @@ Use the two-ID format to show items in context:
 ### Personal Pages (the sidebar)
 
 The sidebar's top group, each page across all the user's workspaces:
-- \`/\` - My workspaces
-- \`/roles\` - My circles & roles: every role this user fills
-- \`/projects\` - My projects (shown when the Projects & Todos app is on)
-- \`/todos\` - My todos (same condition)
-- \`/apps/cn.circleplus.feedback\` - My feedback (shown when the Feedback app is on)
+- \`/\` - Workspaces, or Dashboard for a user on the new home dashboard: widgets, a private daily briefing and what needs their attention
+- \`/roles\` - Circles & roles: every role this user fills
+- \`/projects\` - Projects: the user's own, across workspaces (shown when the Projects & Todos app is on)
+- \`/todos\` - Todos: the user's own (same condition)
+- \`/apps/cn.circleplus.feedback\` - Feedback (shown when the Feedback app is on)
 - \`/profile#<tab>\` - Their own profile and account settings
 
 These are paths, not tabs. \`/n/{circleId}#roles\` lists a circle's roles, not the roles

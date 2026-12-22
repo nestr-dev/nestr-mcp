@@ -98,8 +98,8 @@ export async function loadArticleIndex(): Promise<ArticleIndexEntry[]> {
  * "pestañas" also answers "pestanas".
  */
 const ARTICLE_KEYWORDS: Record<string, string[]> = {
-  // The personal pages in the sidebar (My workspaces, My circles & roles, My projects,
-  // My todos, My feedback) are documented here with their links. An assistant asked
+  // The personal pages in the sidebar (Workspaces or Dashboard, Circles & roles, Projects,
+  // Todos, Feedback) are documented here with their links. An assistant asked
   // "where is the page with my roles" once invented /n/{workspaceId}?s=1#roles instead,
   // so the "my <thing> page" vocabulary has to land on this article.
   //
@@ -113,8 +113,19 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   // "my roles" stays: roles questions without "page" still tie three ways, and the
   // tiebreak gives those to building-your-org-structure.
   "navigating-nestr": ["sidebar", "menu", "navigation", "navigate", "home", "homepage", "page", "pages", "url", "my roles", "pagina"],
+  // The dashboard, Focus and Coaching each have their own article. Same substring rule
+  // as above, so three words stay out on purpose: "plan" belongs to pricing (the
+  // alphabetical tiebreak would hand "change my plan" to the focus article), and
+  // "upcoming" and "follow up" hold "up", which is in every "set up ..." question.
+  // "daily plan" still lands: "daily" ties with pricing's "plan" and wins the tiebreak.
+  "home-dashboard-widgets-and-daily-briefing": ["dashboards", "old dashboard", "new dashboard", "switch back", "widget", "tile", "tiles", "briefings", "attention"],
+  "focus-today-waiting-due-and-snooze": ["daily", "waiting list", "snoozed", "snoozing", "unsnooze", "postpone", "defer", "remind", "reminder", "overdue", "priorities", "prioritise", "prioritize"],
+  "coaching-app": ["coach", "coaches", "mentor", "mentoring", "nudge", "nudges", "coaching trigger"],
+  "configuring-your-workspace-settings-features-visibility": ["turn off an app"],
+  "notifications-and-email-settings": ["notification", "emails", "turn off emails", "daily email", "digest", "unsubscribe"],
+  "customising-your-navigation": ["customise", "customize", "sidebar", "hide", "rearrange"],
   "scrum-agile-app": ["sprint", "sprints", "kanban", "backlog", "burndown", "epic", "epics", "milestone", "milestones", "iteration", "userstory", "story", "stories", "standup", "velocity", "board"],
-  "running-meetings-in-nestr": ["meeting", "meetings", "schedule", "scheduling", "recurring", "tactical", "governance", "standup", "retro", "retrospective", "facilitation", "facilitator", "agenda", "minutes", "notes", "pdf", "download", "export", "report", "outcome", "outcomes", "checkin", "check-in", "election", "elections"],
+  "running-meetings-in-nestr": ["daily standup", "meeting", "meetings", "schedule", "scheduling", "recurring", "tactical", "governance", "standup", "retro", "retrospective", "facilitation", "facilitator", "agenda", "minutes", "notes", "pdf", "download", "export", "report", "outcome", "outcomes", "checkin", "check-in", "election", "elections"],
   // Removing or converting a role, circle or policy is not a delete button anywhere
   // in the app: it is a toggle under "Advanced options" on a governance proposal
   // part, so "how do I delete a role" has to land here rather than on the
@@ -138,7 +149,7 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   "nestr-the-power-of-labels": ["tag", "tags", "tagging"],
   "building-your-org-structure-roles-circles": ["hierarchy", "department", "team", "org", "orgchart", "chart", "accountability", "accountabilities"],
   "giving-or-requesting-feedback-in-nestr": ["review", "praise", "kudos", "appraisal"],
-  "projects-and-todos-creating-tracking-managing-work": ["task", "tasks", "todo", "todos", "project", "projects", "checklist", "deadline"],
+  "projects-and-todos-creating-tracking-managing-work": ["task", "tasks", "todo", "todos", "project", "projects", "checklist", "deadline", "due date"],
   "nestr-mcp-connect-ai-assistants-to-your-workspace": ["mcp", "assistant", "assistants", "claude", "cursor", "llm", "agent"],
   "chat-channels-and-communication-in-nestr": ["chat", "message", "messaging", "channel", "channels", "notification", "notifications", "mention", "comment"],
   "managing-users-invitations-permissions": ["invite", "invitation", "permission", "permissions", "member", "members", "user", "users", "access", "seat", "seats", "membership", "onboard", "offboard", "deactivate", "remove", "join", "team"],
@@ -160,7 +171,7 @@ const ARTICLE_KEYWORDS: Record<string, string[]> = {
   // safety net for a query that does arrive in another language is the
   // empty-result message, which tells the caller the corpus is English and to
   // retry; that covers every article at once instead of this one by hand.
-  "pricing-plans-what-you-pay-for": ["pricing", "price", "prices", "plan", "plans", "billing", "bill", "subscription", "subscribe", "cost", "costs", "how much", "expensive", "cheap", "payment", "pay", "paid", "seat", "seats", "per user", "per seat", "per month", "monthly", "annual", "annually", "yearly", "membership", "invoice", "invoices", "upgrade", "downgrade", "renew", "renewal", "quantity", "licence", "license", "free", "free plan", "trial", "tier", "tiers", "credit", "credits", "ai credit", "ai credits", "top up", "topup", "quote", "budget"],
+  "pricing-plans-what-you-pay-for": ["switch plan", "pricing", "price", "prices", "plan", "plans", "billing", "bill", "subscription", "subscribe", "cost", "costs", "how much", "expensive", "cheap", "payment", "pay", "paid", "seat", "seats", "per user", "per seat", "per month", "monthly", "annual", "annually", "yearly", "membership", "invoice", "invoices", "upgrade", "downgrade", "renew", "renewal", "quantity", "licence", "license", "free", "free plan", "trial", "tier", "tiers", "credit", "credits", "ai credit", "ai credits", "top up", "topup", "quote", "budget"],
   "nestr-search": ["operator", "operators", "syntax", "query", "queries", "search", "find", "filter", "filters", "groupby", "groupbycol", "grouping", "column", "columns", "board", "kanban", "sort", "sorting", "saved"],
   "customising-views": ["view", "views", "layout", "list", "lists", "column", "columns", "board", "kanban", "group", "groupby", "groupbycol", "grouping", "filter", "filters", "sort", "sorting", "display"],
   "customising-tabs": ["tab", "tabs", "saved", "search", "section", "sections", "subtab", "board", "kanban", "column", "columns", "groupbycol", "customise", "customize", "order", "reorder", "ordering", "sort", "position", "move", "arrange", "rearrange", "drag", "left", "right", "first", "last", "pestaña", "pestañas", "scheda", "schede", "orden", "ordenar", "reordenar", "ordine", "ordinare", "mover", "spostare", "izquierda", "sinistra"],
