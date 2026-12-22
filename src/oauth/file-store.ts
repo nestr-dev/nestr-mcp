@@ -38,6 +38,7 @@ const IV_LENGTH = 16;
 // TTL constants
 const PENDING_AUTH_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const PKCE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const CLAIMED_CODE_TTL_MS = 10 * 60 * 1000; // Nestr codes live 5 minutes
 const MCP_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 interface McpSessionRecord extends StoredMcpSession {
@@ -270,6 +271,19 @@ class FileStore implements OAuthStore {
     cache.delete(code);
     this.savePkceForCode();
     return pkce;
+  }
+
+  // In memory only: the file store serves a single process
+  private claimedCodes = new Map<string, number>();
+
+  async claimUpstreamCode(code: string): Promise<boolean> {
+    const now = Date.now();
+    for (const [claimed, expiresAt] of this.claimedCodes) {
+      if (expiresAt <= now) this.claimedCodes.delete(claimed);
+    }
+    if (this.claimedCodes.has(code)) return false;
+    this.claimedCodes.set(code, now + CLAIMED_CODE_TTL_MS);
+    return true;
   }
 
   // ---- Sessions ----

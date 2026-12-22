@@ -7,7 +7,7 @@ import { getOAuthConfig } from "./config.js";
 
 /** An OAuth error response body (RFC 6749 §5.2). */
 export interface OAuthParamError {
-  error: "invalid_target" | "invalid_scope";
+  error: "invalid_target" | "invalid_request";
   error_description: string;
 }
 
@@ -66,24 +66,35 @@ export function validateResource(
 }
 
 /**
- * Reduce a requested scope to the scopes we support. Unknown ones are dropped
- * rather than refused, because MCP clients add scopes such as `offline_access`
- * on their own. When nothing known is left the request is refused: falling back
- * to the default would grant more than the client asked for.
- *
- * Returns no scope when none was requested, so callers apply their default.
+ * The scope to ask Nestr for. Unknown scopes are dropped, because MCP clients add
+ * ones such as `offline_access` on their own. When nothing known is left, the
+ * client's registered scope applies, and otherwise the default; the user still
+ * approves the result on Nestr's consent page.
  */
-export function validateScope(scope: unknown): { scope?: string } | OAuthParamError {
-  if (scope === undefined || scope === "") return {};
-
+export function resolveScope(requested?: string, registered?: string): string {
   const { scopes } = getOAuthConfig();
-  const requested = typeof scope === "string" ? scope.split(" ") : [];
-  const known = scopes.filter((supported) => requested.includes(supported));
-  if (known.length === 0) {
-    return {
-      error: "invalid_scope",
-      error_description: `Supported scopes: ${scopes.join(" ")}`,
-    };
-  }
-  return { scope: known.join(" ") };
+  if (!requested) return scopes.join(" ");
+  const known = (scope = "") => {
+    const tokens = scope.split(" ");
+    return scopes.filter((supported) => tokens.includes(supported));
+  };
+  return [known(requested), known(registered), scopes].find((list) => list.length > 0)!.join(" ");
+}
+
+/**
+ * Refuse named parameters that are not plain strings: a repeated or bracketed
+ * parameter parses to an array or object. Absent (or JSON null) is fine.
+ */
+export function checkStringParams(
+  params: Record<string, unknown>,
+  names: string[]
+): OAuthParamError | undefined {
+  const invalid = names.find((name) => params[name] != null && typeof params[name] !== "string");
+  if (!invalid) return undefined;
+  return { error: "invalid_request", error_description: `${invalid} must be a single string` };
+}
+
+/** Quote untrusted input for a log line: newlines escaped, length capped. */
+export function quoteForLog(value: unknown): string {
+  return (JSON.stringify(value) ?? "undefined").slice(0, 100);
 }

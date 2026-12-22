@@ -15,6 +15,7 @@ export function createMockStore(): OAuthStore {
   const clients = new Map<string, RegisteredClient>();
   const pendingAuths = new Map<string, PendingAuthWithPKCE>();
   const pkceCodes = new Map<string, PkceForCodeData>();
+  const claimedCodes = new Set<string>();
   const sessions = new Map<string, StoredOAuthSession>();
   const mcpSessions = new Map<string, StoredMcpSession>();
 
@@ -48,6 +49,12 @@ export function createMockStore(): OAuthStore {
       const data = pkceCodes.get(code);
       if (data) pkceCodes.delete(code);
       return data;
+    },
+
+    async claimUpstreamCode(code) {
+      if (claimedCodes.has(code)) return false;
+      claimedCodes.add(code);
+      return true;
     },
 
     async storeSession(sessionId, session) {

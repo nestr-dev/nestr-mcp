@@ -74,6 +74,13 @@ export function generateCodeChallenge(verifier: string): string {
 }
 
 /**
+ * Generate an authorization code to give to a client (256 bits)
+ */
+export function generateAuthorizationCode(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
  * Generate OAuth state parameter
  */
 export function generateState(): string {
@@ -89,6 +96,7 @@ export interface AuthorizationRequestParams {
   scope?: string;
   /** Validated `resource` values (RFC 8707), kept to check the token request against */
   resource?: string[];
+  /** The client's own state, returned to it with the code */
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
@@ -166,12 +174,15 @@ export async function createAuthorizationRequest(
 
   // New signature with full params (for dynamic client registration)
   const params = redirectUriOrParams;
-  const state = params.state || generateState();
+  // Always our own: with a client's value, a second request using the same state
+  // would replace the first and receive its code.
+  const state = generateState();
 
   // Store pending auth with PKCE info
   // redirectUri here is the MCP CLIENT's redirect_uri (where we redirect with the code)
   await store.storePendingAuth({
     state,
+    clientState: params.state,
     redirectUri: params.redirectUri, // MCP client's callback URL
     clientId: params.clientId,
     codeChallenge: params.codeChallenge,

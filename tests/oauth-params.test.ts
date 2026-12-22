@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { createHash } from "node:crypto";
 import request from "supertest";
 import { createMockStore } from "./helpers/mock-store.js";
 
@@ -31,9 +32,14 @@ const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
-function authorize(extra: Record<string, string | string[]> = {}) {
+// The OAuth rate limits are per address, and this file makes more calls than they allow.
+let calls = 0;
+const nextAddress = () => `10.0.${(++calls >> 8) & 255}.${calls & 255}`;
+
+function authorize(extra: Record<string, string | string[] | undefined> = {}) {
   return request(app)
     .get("/oauth/authorize")
+    .set("X-Forwarded-For", nextAddress())
     .query({
       client_id: CLIENT_ID,
       redirect_uri: REDIRECT,
@@ -48,11 +54,30 @@ function authorize(extra: Record<string, string | string[]> = {}) {
 function form(path: string, params: [string, string][]) {
   return request(app)
     .post(path)
+    .set("X-Forwarded-For", nextAddress())
     .set("Content-Type", "application/x-www-form-urlencoded")
     .send(new URLSearchParams(params).toString());
 }
 
+// Stands in for Nestr: it redeems only codes it issued, once, and knows no PKCE.
 let upstream: ReturnType<typeof vi.fn>;
+let issuedCodes: Set<string>;
+let codeCount = 0;
+
+function issueUpstreamCode(): string {
+  const code = `upstream-${++codeCount}`;
+  issuedCodes.add(code);
+  return code;
+}
+
+async function nestr(url: string | URL, init?: { body?: unknown }): Promise<Response> {
+  if (!String(url).endsWith("/oauth/token")) return Response.json({});
+  const body = init!.body as URLSearchParams;
+  if (body.get("grant_type") === "authorization_code" && !issuedCodes.delete(body.get("code")!)) {
+    return Response.json({ error: "invalid_grant" }, { status: 400 });
+  }
+  return Response.json({ access_token: `token-for-${body.get("code")}`, token_type: "bearer", expires_in: 60 });
+}
 
 function upstreamBody(): URLSearchParams {
   expect(upstream).toHaveBeenCalledTimes(1);
@@ -85,10 +110,8 @@ beforeEach(async () => {
     token_endpoint_auth_method: "none",
     registered_at: Date.now(),
   });
-  upstream = vi.fn().mockResolvedValue({
-    status: 200,
-    json: async () => ({ access_token: "issued", token_type: "bearer" }),
-  });
+  issuedCodes = new Set();
+  upstream = vi.fn(nestr);
   vi.stubGlobal("fetch", upstream);
 });
 
@@ -96,14 +119,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Runs authorize and the upstream callback, so that `code` can be redeemed.
-async function codeFor(code: string, resource?: string) {
-  const location = expectUpstreamRedirect(await authorize(resource ? { resource } : {}));
-  const callback = await request(app)
-    .get("/oauth/callback")
-    .query({ code, state: location.searchParams.get("state")! });
-  expect(callback.status).toBe(302);
+function callback(code: string, state: string) {
+  return request(app).get("/oauth/callback").set("X-Forwarded-For", nextAddress()).query({ code, state });
 }
+
+/** Start an authorization and return the state that Nestr would send back. */
+async function start(extra: Record<string, string | string[] | undefined> = {}): Promise<string> {
+  return expectUpstreamRedirect(await authorize(extra)).searchParams.get("state")!;
+}
+
+/** Sign in through Nestr. Returns Nestr's code and the one the client receives. */
+async function signIn(resource?: string) {
+  const state = await start(resource ? { resource } : {});
+  const upstreamCode = issueUpstreamCode();
+  const res = await callback(upstreamCode, state);
+  expect(res.status).toBe(302);
+  const location = new URL(res.headers.location);
+  expect(location.origin + location.pathname).toBe(REDIRECT);
+  return { upstreamCode, location, code: location.searchParams.get("code")! };
+}
+
+const codeFor = async (resource?: string) => (await signIn(resource)).code;
 
 /** Redeem a code; an override of undefined leaves that parameter out. */
 function exchange(code: string, overrides: Record<string, string | undefined> = {}) {
@@ -202,22 +238,20 @@ describe("POST /oauth/token — resource", () => {
   });
 
   it("exchanges a code when both requests name our resource", async () => {
-    await codeFor("code-both", RESOURCE);
-    expect((await exchange("code-both", { resource: `${RESOURCE}/` })).status).toBe(200);
+    const code = await codeFor(RESOURCE);
+    expect((await exchange(code, { resource: `${RESOURCE}/` })).status).toBe(200);
   });
 
   it("exchanges a code when only one of the requests names a resource", async () => {
-    await codeFor("code-authorize-only", RESOURCE);
-    expect((await exchange("code-authorize-only")).status).toBe(200);
-    await codeFor("code-token-only");
-    expect((await exchange("code-token-only", { resource: RESOURCE })).status).toBe(200);
+    expect((await exchange(await codeFor(RESOURCE))).status).toBe(200);
+    expect((await exchange(await codeFor(), { resource: RESOURCE })).status).toBe(200);
   });
 
   it("rejects a token request whose resource differs from the authorized one", async () => {
-    await codeFor("code-moved", RESOURCE);
+    const code = await codeFor(RESOURCE);
     vi.stubEnv("MCP_RESOURCE_URL", "https://new.example.com/mcp");
     try {
-      const res = await exchange("code-moved", { resource: "https://new.example.com/mcp" });
+      const res = await exchange(code, { resource: "https://new.example.com/mcp" });
       expect(res.status).toBe(400);
       expect(res.body.error).toBe("invalid_target");
       expect(upstream).not.toHaveBeenCalled();
@@ -231,13 +265,13 @@ describe("POST /oauth/token — resource, read-only URL", () => {
   const READONLY = `${RESOURCE}/readonly`;
 
   it("exchanges a code when both requests name the read-only URL", async () => {
-    await codeFor("code-readonly", READONLY);
-    expect((await exchange("code-readonly", { resource: READONLY })).status).toBe(200);
+    const code = await codeFor(READONLY);
+    expect((await exchange(code, { resource: READONLY })).status).toBe(200);
   });
 
   it("rejects a token request that switches between our two URLs", async () => {
-    await codeFor("code-switch", READONLY);
-    const res = await exchange("code-switch", { resource: RESOURCE });
+    const code = await codeFor(READONLY);
+    const res = await exchange(code, { resource: RESOURCE });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe("invalid_target");
     expect(upstream).not.toHaveBeenCalled();
@@ -252,31 +286,31 @@ describe("POST /oauth/token — redeeming a code", () => {
   }
 
   it("redeems a code for the client that requested it", async () => {
-    await codeFor("code-ok");
-    const res = await exchange("code-ok");
+    const { code, upstreamCode } = await signIn();
+    const res = await exchange(code);
     expect(res.status).toBe(200);
-    expect(res.body.access_token).toBe("issued");
-    expect(upstreamBody().get("code")).toBe("code-ok");
+    expect(res.body.access_token).toBe(`token-for-${upstreamCode}`);
+    expect(upstreamBody().get("code")).toBe(upstreamCode);
   });
 
   it("refuses a wrong verifier, and every retry after it", async () => {
-    await codeFor("code-retry");
-    await expectRefused(await exchange("code-retry", { code_verifier: "wrong" }));
-    await expectRefused(await exchange("code-retry", { code_verifier: "wrong" }));
-    await expectRefused(await exchange("code-retry"));
+    const code = await codeFor();
+    await expectRefused(await exchange(code, { code_verifier: "wrong" }));
+    await expectRefused(await exchange(code, { code_verifier: "wrong" }));
+    await expectRefused(await exchange(code));
   });
 
   it("refuses a retry after a missing verifier", async () => {
-    await codeFor("code-no-verifier");
-    expect((await exchange("code-no-verifier", { code_verifier: undefined })).status).toBe(400);
-    await expectRefused(await exchange("code-no-verifier", { code_verifier: undefined }));
+    const code = await codeFor();
+    expect((await exchange(code, { code_verifier: undefined })).status).toBe(400);
+    await expectRefused(await exchange(code, { code_verifier: undefined }));
   });
 
   it("refuses to redeem a code twice", async () => {
-    await codeFor("code-twice");
-    expect((await exchange("code-twice")).status).toBe(200);
+    const code = await codeFor();
+    expect((await exchange(code)).status).toBe(200);
     upstream.mockClear();
-    await expectRefused(await exchange("code-twice"));
+    await expectRefused(await exchange(code));
   });
 
   it.each([
@@ -296,24 +330,24 @@ describe("POST /oauth/token — redeeming a code", () => {
       token_endpoint_auth_method: "none",
       registered_at: Date.now(),
     });
-    await codeFor("code-client");
-    await expectRefused(await exchange("code-client", { client_id: "mcp-another" }));
+    const code = await codeFor();
+    await expectRefused(await exchange(code, { client_id: "mcp-another" }));
   });
 
   it("refuses a missing client_id", async () => {
-    await codeFor("code-no-client");
-    await expectRefused(await exchange("code-no-client", { client_id: undefined }));
+    const code = await codeFor();
+    await expectRefused(await exchange(code, { client_id: undefined }));
   });
 
   it("refuses another redirect_uri", async () => {
-    await codeFor("code-redirect");
-    await expectRefused(await exchange("code-redirect", { redirect_uri: "http://localhost:3001/callback" }));
+    const code = await codeFor();
+    await expectRefused(await exchange(code, { redirect_uri: "http://localhost:3001/callback" }));
   });
 
   // OAuth 2.1 dropped redirect_uri from the token request
   it("accepts a request without redirect_uri", async () => {
-    await codeFor("code-no-redirect");
-    expect((await exchange("code-no-redirect", { redirect_uri: undefined })).status).toBe(200);
+    const code = await codeFor();
+    expect((await exchange(code, { redirect_uri: undefined })).status).toBe(200);
   });
 
   describe("client credentials in the Authorization header", () => {
@@ -327,18 +361,208 @@ describe("POST /oauth/token — redeeming a code", () => {
     });
 
     it("redeems a code with the right secret", async () => {
-      await codeFor("code-basic");
-      const res = await exchange("code-basic", { client_id: undefined }).auth(CLIENT_ID, "s3cret");
+      const code = await codeFor();
+      const res = await exchange(code, { client_id: undefined }).auth(CLIENT_ID, "s3cret");
       expect(res.status).toBe(200);
     });
 
     it("refuses a wrong secret", async () => {
-      await codeFor("code-basic-wrong");
-      const res = await exchange("code-basic-wrong", { client_id: undefined }).auth(CLIENT_ID, "nope");
+      const code = await codeFor();
+      const res = await exchange(code, { client_id: undefined }).auth(CLIENT_ID, "nope");
       expect(res.status).toBe(401);
       expect(res.body.error).toBe("invalid_client");
+      expect(res.headers["www-authenticate"]).toMatch(/^Basic /);
       expect(upstream).not.toHaveBeenCalled();
     });
+
+    it("sends no Basic challenge when the client didn't use the header", async () => {
+      const res = await exchange(await codeFor());
+      expect(res.status).toBe(401);
+      expect(res.headers["www-authenticate"]).toBeUndefined();
+    });
+
+    it("keeps the registration alive on refresh", async () => {
+      const getClient = vi.spyOn(mockStore, "getClient");
+      const res = await form("/oauth/token", [["grant_type", "refresh_token"], ["refresh_token", "r"]])
+        .auth(CLIENT_ID, "s3cret");
+      expect(res.status).toBe(200);
+      expect(getClient).toHaveBeenCalledWith(CLIENT_ID);
+      getClient.mockRestore();
+    });
+  });
+});
+
+describe("a code taken from someone else's sign-in", () => {
+  const OTHER_CLIENT = "mcp-other-client";
+  const OTHER_REDIRECT = "https://other.example/cb";
+  const OTHER_VERIFIER = "x".repeat(64);
+  const OTHER_CHALLENGE = createHash("sha256").update(OTHER_VERIFIER).digest("base64url");
+
+  beforeEach(async () => {
+    await mockStore.registerClient({
+      client_id: OTHER_CLIENT,
+      redirect_uris: [OTHER_REDIRECT],
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      registered_at: Date.now(),
+    });
+  });
+
+  const otherRequest = { client_id: OTHER_CLIENT, redirect_uri: OTHER_REDIRECT, code_challenge: OTHER_CHALLENGE };
+  const otherExchange = (code: string) =>
+    exchange(code, { client_id: OTHER_CLIENT, redirect_uri: OTHER_REDIRECT, code_verifier: OTHER_VERIFIER });
+
+  /** Bring `stolen` to the callback under another client's request, and redeem what comes out. */
+  async function replayAsOtherClient(stolen: string): Promise<string> {
+    const res = await callback(stolen, await start(otherRequest));
+    const code = res.status === 302 ? new URL(res.headers.location).searchParams.get("code")! : stolen;
+    const redeemed = await otherExchange(code);
+    expect(redeemed.status).toBe(400);
+    expect((await otherExchange(stolen)).status).toBe(400);
+    return JSON.stringify([res.headers.location, res.text, redeemed.body]);
+  }
+
+  // Which code leaked: the one the client got, or Nestr's own from the callback URL
+  describe.each(["code", "upstreamCode"] as const)("%s", (which) => {
+    it("can't be replayed through the callback for another client", async () => {
+      const stolen = (await signIn())[which];
+      expect(await replayAsOtherClient(stolen)).not.toContain("token-for-");
+    });
+
+    it("can't be replayed through the callback of the browser flow", async () => {
+      const stolen = (await signIn())[which];
+      const browser = await request(app).get("/oauth/authorize");
+      const state = expectUpstreamRedirect(browser).searchParams.get("state")!;
+      const res = await callback(stolen, state);
+      expect(res.headers.location ?? "").not.toContain("token");
+      expect(res.text).not.toContain("token-for-");
+    });
+
+    it("can't be replayed after a failed attempt used up the record", async () => {
+      const taken = await signIn();
+      expect((await exchange(taken.code, { code_verifier: "wrong" })).status).toBe(400);
+      expect(await replayAsOtherClient(taken[which])).not.toContain("token-for-");
+    });
+  });
+
+  it("isn't delivered to another client that reuses the same state", async () => {
+    const victimState = await start({ state: "same-state" });
+    await start({ ...otherRequest, state: "same-state" });
+    const res = await callback(issueUpstreamCode(), victimState);
+    const location = new URL(res.headers.location);
+    expect(location.origin + location.pathname).toBe(REDIRECT);
+    expect(location.searchParams.get("state")).toBe("same-state");
+  });
+
+  it("can't be replayed when its own sign-in had expired", async () => {
+    const code = issueUpstreamCode();
+    expect((await callback(code, "expired-state")).status).toBe(400);
+    const browser = await request(app).get("/oauth/authorize");
+    const res = await callback(code, expectUpstreamRedirect(browser).searchParams.get("state")!);
+    expect(res.status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("isn't accepted with a state chosen by a client", async () => {
+    await start({ state: "client-state" });
+    expect((await callback(issueUpstreamCode(), "client-state")).status).toBe(400);
+  });
+});
+
+describe("GET /oauth/callback", () => {
+  it("gives the client a code of ours, its own state, and never Nestr's code", async () => {
+    const log = vi.spyOn(console, "log");
+    const warn = vi.spyOn(console, "warn");
+    const { code, upstreamCode, location } = await signIn();
+    await exchange(code, { code_verifier: "wrong" });
+    expect(code).toMatch(/^[A-Za-z0-9_-]{22,}$/);
+    expect(location.href).not.toContain(upstreamCode);
+    expect(location.searchParams.get("state")).toBe("client-state");
+    expect(JSON.stringify([log.mock.calls, warn.mock.calls])).not.toContain(upstreamCode);
+    log.mockRestore();
+    warn.mockRestore();
+  });
+
+  it("sends no state to a client that sent none", async () => {
+    const res = await callback(issueUpstreamCode(), await start({ state: undefined }));
+    expect(new URL(res.headers.location).searchParams.has("state")).toBe(false);
+  });
+
+  it("completes the browser flow with its own code", async () => {
+    const browser = await request(app).get("/oauth/authorize");
+    const code = issueUpstreamCode();
+    const res = await callback(code, expectUpstreamRedirect(browser).searchParams.get("state")!);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`/#token=token-for-${code}`);
+  });
+
+  it("answers 400 to a repeated code or state", async () => {
+    expect((await request(app).get("/oauth/callback?code=a&code=b&state=s")).status).toBe(400);
+    expect((await request(app).get("/oauth/callback?code=a&state=s&state=t")).status).toBe(400);
+  });
+});
+
+describe("malformed parameters", () => {
+  it.each(["client_id", "redirect_uri", "state", "code_challenge", "scope", "client_consumer"])(
+    "authorize: answers 400 invalid_request to a repeated %s",
+    async (name) => {
+      const res = await authorize({ [name]: ["a", "b"] });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("invalid_request");
+    }
+  );
+
+  it.each(["grant_type", "code", "client_id", "client_secret", "code_verifier", "redirect_uri"])(
+    "token: answers 400 invalid_request to %s[]",
+    async (name) => {
+      const params: [string, string][] = [["grant_type", "authorization_code"], ["code", "c"], ["client_id", CLIENT_ID]];
+      const res = await form("/oauth/token", [...params.filter(([key]) => key !== name), [`${name}[]`, "x"]]);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("invalid_request");
+      expect(upstream).not.toHaveBeenCalled();
+    }
+  );
+
+  it("token: answers 400 invalid_request to refresh_token[] and device_code[]", async () => {
+    for (const [grant, name] of [["refresh_token", "refresh_token"], [DEVICE_GRANT, "device_code"]]) {
+      const res = await form("/oauth/token", [["grant_type", grant], [`${name}[]`, "x"]]);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("invalid_request");
+    }
+  });
+
+  it.each(["/oauth/token", "/oauth/device"])("%s: answers 400 to a request without a body", async (path) => {
+    const res = await request(app).post(path).set("X-Forwarded-For", nextAddress());
+    expect(res.status).toBe(400);
+  });
+
+  it("device: answers 400 invalid_request to client_id[]", async () => {
+    const res = await form("/oauth/device", [["client_id[]", CLIENT_ID]]);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("invalid_request");
+  });
+
+  it.each(["resource[]", "resource[0]", "resource[a]", "resource[][x]"])(
+    "a foreign %s is refused at authorize and token alike",
+    async (name) => {
+      expectClientError(await authorize({ [name]: FOREIGN }), "invalid_target");
+      const res = await form("/oauth/token", [["grant_type", "refresh_token"], ["refresh_token", "r"], [name, FOREIGN]]);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("invalid_target");
+    }
+  );
+
+  it("writes an unknown client_id to the log as one short line", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await exchange("code-unknown", { client_id: `x\nFORGED${"y".repeat(5000)}` });
+    const lines = warn.mock.calls.map((call) => call.join(" "));
+    warn.mockRestore();
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).not.toContain("\n");
+      expect(line.length).toBeLessThan(300);
+    }
   });
 });
 
@@ -367,12 +591,18 @@ describe("scope", () => {
     expect(location.searchParams.get("scope")).toBe("user nest");
   });
 
-  it("authorize: returns invalid_scope when no requested scope is known", async () => {
-    expectClientError(await authorize({ scope: "admin" }), "invalid_scope");
+  it("authorize: uses the registered scope when no requested scope is known", async () => {
+    const client = await mockStore.getClient(CLIENT_ID);
+    await mockStore.registerClient({ ...client!, scope: "user" });
+    const location = expectUpstreamRedirect(await authorize({ scope: "openid" }));
+    expect(location.searchParams.get("scope")).toBe("user");
   });
 
-  it("authorize: returns invalid_scope for a repeated scope parameter", async () => {
-    expectClientError(await authorize({ scope: ["user", "admin"] }), "invalid_scope");
+  it("authorize: uses the default when neither the requested nor the registered scope is known", async () => {
+    const client = await mockStore.getClient(CLIENT_ID);
+    await mockStore.registerClient({ ...client!, scope: "claudeai" });
+    const location = expectUpstreamRedirect(await authorize({ scope: "claudeai" }));
+    expect(location.searchParams.get("scope")).toBe("user nest");
   });
 
   it("device: drops unknown scopes and keeps the known ones", async () => {
@@ -381,11 +611,18 @@ describe("scope", () => {
     expect(upstreamBody().get("scope")).toBe("nest");
   });
 
-  it("device: returns invalid_scope when no requested scope is known", async () => {
-    const res = await form("/oauth/device", [["client_id", CLIENT_ID], ["scope", "admin"]]);
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe("invalid_scope");
-    expect(upstream).not.toHaveBeenCalled();
+  it("device: uses the registered scope when no requested scope is known", async () => {
+    const client = await mockStore.getClient(CLIENT_ID);
+    await mockStore.registerClient({ ...client!, scope: "nest" });
+    const res = await form("/oauth/device", [["client_id", CLIENT_ID], ["scope", "openid"]]);
+    expect(res.status).toBe(200);
+    expect(upstreamBody().get("scope")).toBe("nest");
+  });
+
+  it("device: uses the default for the server's own client_id", async () => {
+    const res = await form("/oauth/device", [["client_id", "nestr-mcp"], ["scope", "openid"]]);
+    expect(res.status).toBe(200);
+    expect(upstreamBody().get("scope")).toBe("user nest");
   });
 
   it.each([

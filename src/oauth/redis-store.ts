@@ -11,7 +11,7 @@
  */
 
 import { Redis } from "ioredis";
-import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import type {
   OAuthStore,
   RegisteredClient,
@@ -29,6 +29,7 @@ const PREFIX = {
   clientIndex: "oauth:client:index",
   pending: "oauth:pending:",
   pkce: "oauth:pkce:",
+  claimedCode: "oauth:claimed-code:",
   session: "oauth:session:",
   mcpSession: "mcp:session:",
 } as const;
@@ -36,6 +37,7 @@ const PREFIX = {
 // TTLs in seconds
 const PENDING_AUTH_TTL = 300; // 5 minutes
 const PKCE_TTL = 300; // 5 minutes
+const CLAIMED_CODE_TTL = 600; // Nestr codes live 5 minutes
 // Sliding: every lookup resets it. MCP clients (claude.ai, Cowork, Cursor...)
 // register once and reuse their client_id indefinitely, so a fixed short TTL
 // strands them with "Unknown client_id" the next time they send a user through
@@ -172,6 +174,12 @@ export class RedisStore implements OAuthStore {
     const raw = await this.redis.getdel(PREFIX.pkce + code);
     if (!raw) return undefined;
     return this.deserialize<PkceForCodeData>(raw);
+  }
+
+  async claimUpstreamCode(code: string): Promise<boolean> {
+    // Hashed, so that no usable code ends up in a key
+    const key = PREFIX.claimedCode + createHash("sha256").update(code).digest("hex");
+    return (await this.redis.set(key, "1", "EX", CLAIMED_CODE_TTL, "NX")) === "OK";
   }
 
   // ---- Sessions ----

@@ -27,7 +27,10 @@ export interface RegisteredClient {
  * Pending OAuth authorization with PKCE
  */
 export interface PendingAuthWithPKCE {
+  /** Our own random state, the one Nestr sends back. Never a client's value. */
   state: string;
+  /** The client's `state`, returned to it with the code */
+  clientState?: string;
   redirectUri: string;
   clientId: string;
   codeChallenge?: string;
@@ -63,10 +66,12 @@ export interface StoredOAuthSession {
 }
 
 /**
- * What an authorization code was issued for, indexed by the code: the PKCE
- * challenge and the request that the token request has to match.
+ * What an authorization code of ours stands for, indexed by that code: Nestr's
+ * code, the PKCE challenge, and the request that the token request has to match.
  */
 export interface PkceForCodeData {
+  /** Nestr's code. Only ever sent to Nestr: it would work there without PKCE. */
+  upstreamCode: string;
   clientId: string;
   redirectUri: string;
   codeChallenge: string;
@@ -117,6 +122,12 @@ export interface OAuthStore {
   // PKCE Codes (consume-once, 5-min TTL)
   storePkceForCode(code: string, data: Omit<PkceForCodeData, "createdAt">): Promise<void>;
   consumePkceForCode(code: string): Promise<PkceForCodeData | undefined>;
+
+  /**
+   * Mark a code from Nestr as received. True only for the first caller, for
+   * longer than Nestr honours the code (5 minutes).
+   */
+  claimUpstreamCode(code: string): Promise<boolean>;
 
   // OAuth Sessions
   storeSession(sessionId: string, session: StoredOAuthSession): Promise<void>;
