@@ -59,24 +59,34 @@ function form(path: string, params: [string, string][]) {
     .send(new URLSearchParams(params).toString());
 }
 
-// Stands in for Nestr: it redeems only codes it issued, once, and knows no PKCE.
+// Stands in for Nestr: it redeems only codes it issued, once, and only with the
+// verifier for the challenge on the authorization URL. As in Nestr, the method
+// defaults to plain, and a verifier for a code without a challenge is refused.
 let upstream: ReturnType<typeof vi.fn>;
-let issuedCodes: Set<string>;
+let issuedCodes: Map<string, string | undefined>;
 let codeCount = 0;
 
-function issueUpstreamCode(): string {
+/** Approve an authorization at Nestr: a code for the challenge in its URL. */
+function issueUpstreamCode(authorizeUrl?: URL): string {
   const code = `upstream-${++codeCount}`;
-  issuedCodes.add(code);
+  const challenge = authorizeUrl?.searchParams.get("code_challenge") ?? undefined;
+  const method = authorizeUrl?.searchParams.get("code_challenge_method") ?? "plain";
+  issuedCodes.set(code, challenge && `${method}:${challenge}`);
   return code;
 }
 
 async function nestr(url: string | URL, init?: { body?: unknown }): Promise<Response> {
   if (!String(url).endsWith("/oauth/token")) return Response.json({});
   const body = init!.body as URLSearchParams;
-  if (body.get("grant_type") === "authorization_code" && !issuedCodes.delete(body.get("code")!)) {
-    return Response.json({ error: "invalid_grant" }, { status: 400 });
+  const code = body.get("code")!;
+  if (body.get("grant_type") === "authorization_code") {
+    const verifier = body.get("code_verifier");
+    const presented = verifier ? `S256:${createHash("sha256").update(verifier).digest("base64url")}` : undefined;
+    const valid = issuedCodes.has(code) && issuedCodes.get(code) === presented;
+    issuedCodes.delete(code);
+    if (!valid) return Response.json({ error: "invalid_grant" }, { status: 400 });
   }
-  return Response.json({ access_token: `token-for-${body.get("code")}`, token_type: "bearer", expires_in: 60 });
+  return Response.json({ access_token: `token-for-${code}`, token_type: "bearer", expires_in: 60 });
 }
 
 function upstreamBody(): URLSearchParams {
@@ -110,7 +120,7 @@ beforeEach(async () => {
     token_endpoint_auth_method: "none",
     registered_at: Date.now(),
   });
-  issuedCodes = new Set();
+  issuedCodes = new Map();
   upstream = vi.fn(nestr);
   vi.stubGlobal("fetch", upstream);
 });
@@ -123,16 +133,25 @@ function callback(code: string, state: string) {
   return request(app).get("/oauth/callback").set("X-Forwarded-For", nextAddress()).query({ code, state });
 }
 
-/** Start an authorization and return the state that Nestr would send back. */
-async function start(extra: Record<string, string | string[] | undefined> = {}): Promise<string> {
-  return expectUpstreamRedirect(await authorize(extra)).searchParams.get("state")!;
+const stateOf = (authorizeUrl: URL) => authorizeUrl.searchParams.get("state")!;
+
+/** Start an authorization and return the URL at Nestr that the user is sent to. */
+async function start(extra: Record<string, string | string[] | undefined> = {}): Promise<URL> {
+  return expectUpstreamRedirect(await authorize(extra));
+}
+
+/** The same for the landing page, which has no client_id. */
+async function startBrowserFlow(): Promise<URL> {
+  return expectUpstreamRedirect(
+    await request(app).get("/oauth/authorize").set("X-Forwarded-For", nextAddress())
+  );
 }
 
 /** Sign in through Nestr. Returns Nestr's code and the one the client receives. */
 async function signIn(resource?: string) {
-  const state = await start(resource ? { resource } : {});
-  const upstreamCode = issueUpstreamCode();
-  const res = await callback(upstreamCode, state);
+  const authorizeUrl = await start(resource ? { resource } : {});
+  const upstreamCode = issueUpstreamCode(authorizeUrl);
+  const res = await callback(upstreamCode, stateOf(authorizeUrl));
   expect(res.status).toBe(302);
   const location = new URL(res.headers.location);
   expect(location.origin + location.pathname).toBe(REDIRECT);
@@ -415,7 +434,7 @@ describe("a code taken from someone else's sign-in", () => {
 
   /** Bring `stolen` to the callback under another client's request, and redeem what comes out. */
   async function replayAsOtherClient(stolen: string): Promise<string> {
-    const res = await callback(stolen, await start(otherRequest));
+    const res = await callback(stolen, stateOf(await start(otherRequest)));
     const code = res.status === 302 ? new URL(res.headers.location).searchParams.get("code")! : stolen;
     const redeemed = await otherExchange(code);
     expect(redeemed.status).toBe(400);
@@ -432,9 +451,7 @@ describe("a code taken from someone else's sign-in", () => {
 
     it("can't be replayed through the callback of the browser flow", async () => {
       const stolen = (await signIn())[which];
-      const browser = await request(app).get("/oauth/authorize");
-      const state = expectUpstreamRedirect(browser).searchParams.get("state")!;
-      const res = await callback(stolen, state);
+      const res = await callback(stolen, stateOf(await startBrowserFlow()));
       expect(res.headers.location ?? "").not.toContain("token");
       expect(res.text).not.toContain("token-for-");
     });
@@ -446,10 +463,27 @@ describe("a code taken from someone else's sign-in", () => {
     });
   });
 
+  // Intercepted before it reached our callback, so nothing here has seen it yet
+  describe("intercepted on its way to the callback", () => {
+    it("gives another client no token", async () => {
+      expect(await replayAsOtherClient(issueUpstreamCode(await start()))).not.toContain("token-for-");
+    });
+
+    it("gives the browser flow no token", async () => {
+      const res = await callback(issueUpstreamCode(await start()), stateOf(await startBrowserFlow()));
+      expect(res.headers.location ?? "").not.toContain("token");
+      expect(res.text).not.toContain("token-for-");
+    });
+
+    it("gives another client no token when it was meant for the browser flow", async () => {
+      expect(await replayAsOtherClient(issueUpstreamCode(await startBrowserFlow()))).not.toContain("token-for-");
+    });
+  });
+
   it("isn't delivered to another client that reuses the same state", async () => {
-    const victimState = await start({ state: "same-state" });
+    const victim = await start({ state: "same-state" });
     await start({ ...otherRequest, state: "same-state" });
-    const res = await callback(issueUpstreamCode(), victimState);
+    const res = await callback(issueUpstreamCode(victim), stateOf(victim));
     const location = new URL(res.headers.location);
     expect(location.origin + location.pathname).toBe(REDIRECT);
     expect(location.searchParams.get("state")).toBe("same-state");
@@ -458,8 +492,7 @@ describe("a code taken from someone else's sign-in", () => {
   it("can't be replayed when its own sign-in had expired", async () => {
     const code = issueUpstreamCode();
     expect((await callback(code, "expired-state")).status).toBe(400);
-    const browser = await request(app).get("/oauth/authorize");
-    const res = await callback(code, expectUpstreamRedirect(browser).searchParams.get("state")!);
+    const res = await callback(code, stateOf(await startBrowserFlow()));
     expect(res.status).toBe(400);
     expect(upstream).not.toHaveBeenCalled();
   });
@@ -485,17 +518,65 @@ describe("GET /oauth/callback", () => {
   });
 
   it("sends no state to a client that sent none", async () => {
-    const res = await callback(issueUpstreamCode(), await start({ state: undefined }));
+    const res = await callback(issueUpstreamCode(), stateOf(await start({ state: undefined })));
     expect(new URL(res.headers.location).searchParams.has("state")).toBe(false);
   });
 
   it("completes the browser flow with its own code", async () => {
-    const browser = await request(app).get("/oauth/authorize");
-    const code = issueUpstreamCode();
-    const res = await callback(code, expectUpstreamRedirect(browser).searchParams.get("state")!);
+    const authorizeUrl = await startBrowserFlow();
+    const code = issueUpstreamCode(authorizeUrl);
+    const res = await callback(code, stateOf(authorizeUrl));
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe(`/#token=token-for-${code}`);
   });
+
+  it.each([
+    ["a client", () => start()],
+    ["the browser flow", startBrowserFlow],
+  ])("sends Nestr a fresh S256 challenge for %s, and never the client's", async (_name, begin) => {
+    const [first, second] = [await begin(), await begin()].map((url) => url.searchParams);
+    expect(first.get("code_challenge_method")).toBe("S256");
+    expect(first.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.get("code_challenge")).not.toBe(CHALLENGE);
+    expect(first.get("code_challenge")).not.toBe(second.get("code_challenge"));
+  });
+
+  // A record written by the previous version: no verifier of ours, and the
+  // client's own state as its key.
+  it("completes a client sign-in that started before the deploy", async () => {
+    await mockStore.storePendingAuth({
+      state: "client-state",
+      redirectUri: REDIRECT,
+      clientId: CLIENT_ID,
+      codeChallenge: CHALLENGE,
+      codeChallengeMethod: "S256",
+      createdAt: Date.now(),
+    });
+    const res = await callback(issueUpstreamCode(), "client-state");
+    const location = new URL(res.headers.location);
+    expect(location.searchParams.get("state")).toBe("client-state");
+    expect((await exchange(location.searchParams.get("code")!)).status).toBe(200);
+    expect(upstreamBody().has("code_verifier")).toBe(false);
+  });
+
+  it("completes a browser sign-in that started before the deploy", async () => {
+    await mockStore.storePendingAuth({
+      state: "old-browser-state",
+      redirectUri: "http://127.0.0.1/oauth/callback",
+      clientId: "nestr-mcp",
+      createdAt: Date.now(),
+    });
+    const res = await callback(issueUpstreamCode(), "old-browser-state");
+    expect(res.headers.location).toMatch(/^\/#token=token-for-/);
+  });
+
+  it.each(["error[toString]=x", "error=e&error_description[toString]=x", "error=a&error=b"])(
+    "answers 400 to %s",
+    async (query) => {
+      const res = await request(app).get(`/oauth/callback?${query}`).set("X-Forwarded-For", nextAddress());
+      expect(res.status).toBe(400);
+    }
+  );
 
   it("answers 400 to a repeated code or state", async () => {
     expect((await request(app).get("/oauth/callback?code=a&code=b&state=s")).status).toBe(400);

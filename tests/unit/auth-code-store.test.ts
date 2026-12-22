@@ -34,6 +34,7 @@ function createFakeRedis() {
 
 const RECORD = {
   upstreamCode: "nestr-code",
+  upstreamVerifier: "our-verifier",
   clientId: "mcp-1",
   redirectUri: "http://localhost:3000/callback",
   codeChallenge: "challenge",

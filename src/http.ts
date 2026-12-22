@@ -691,7 +691,7 @@ app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) 
   const { code, state, error, error_description } = req.query;
 
   // Handle OAuth errors
-  if (error) {
+  if (error && !checkStringParams(req.query, ["error", "error_description"])) {
     console.error(`OAuth error: ${error} - ${error_description}`);
     const safeError = escapeHtml(String(error_description || error));
     res.status(400).send(`
@@ -724,8 +724,8 @@ app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) 
     return;
   }
 
-  // A code counts once, whatever state it arrives with. Nestr has no PKCE, so
-  // without this a leaked code could be brought back here under another state.
+  // A code counts once, whatever state it arrives with. This is a second layer:
+  // under another state Nestr also refuses it, because our verifier won't match.
   if (!(await getStore().claimUpstreamCode(code))) {
     console.warn("OAuth: callback refused, this code was already received");
     res.status(400).send(`
@@ -764,11 +764,11 @@ app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) 
     if (pending.codeChallenge) {
       console.log(`OAuth: Redirecting code to MCP client ${pending.clientId}`);
 
-      // The client gets a code of ours. Nestr's own code stays here: it can be
-      // redeemed at Nestr, or brought back to this callback, without the verifier.
+      // The client gets a code of ours; Nestr's code and our verifier stay here
       const clientCode = generateAuthorizationCode();
       await getStore().storePkceForCode(clientCode, {
         upstreamCode: code,
+        upstreamVerifier: pending.upstreamVerifier,
         clientId: pending.clientId,
         redirectUri: pending.redirectUri,
         codeChallenge: pending.codeChallenge,
@@ -778,7 +778,8 @@ app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) 
 
       const clientRedirect = new URL(pending.redirectUri);
       clientRedirect.searchParams.set("code", clientCode);
-      if (pending.clientState) clientRedirect.searchParams.set("state", pending.clientState);
+      const clientState = pending.clientState === undefined ? state : pending.clientState;
+      if (clientState) clientRedirect.searchParams.set("state", clientState);
       clientRedirect.searchParams.set("iss", getServerBaseUrl(req));
 
       res.redirect(clientRedirect.toString());
@@ -788,7 +789,7 @@ app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) 
     // Legacy browser flow: exchange code for tokens ourselves
     console.log("OAuth: Exchanging authorization code for tokens (browser flow)");
     const callbackUrl = getCallbackUrl(req);
-    const tokens = await exchangeCodeForTokens(code, callbackUrl);
+    const tokens = await exchangeCodeForTokens(code, callbackUrl, pending.upstreamVerifier);
 
     // Try to fetch user_id for analytics (non-blocking)
     let userId: string | undefined;
@@ -976,7 +977,7 @@ function getBasicCredentials(req: Request): { clientId?: string; clientSecret?: 
  * OAuth Token Endpoint (Proxy to Nestr with PKCE verification)
  *
  * Proxies token requests to Nestr's OAuth server.
- * Handles PKCE verification locally (since Nestr doesn't support PKCE).
+ * Verifies the client's PKCE locally, and uses a verifier of our own towards Nestr.
  *
  * Supports:
  *   - grant_type=authorization_code (exchange code for tokens, with PKCE verification)
@@ -1109,7 +1110,7 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         return;
       }
 
-      // Build the request to Nestr's token endpoint (without PKCE - Nestr doesn't support it)
+      // Build the request to Nestr's token endpoint (with our own verifier, not the client's)
       // IMPORTANT: Always use OUR callback URL and client credentials when talking to Nestr
       // The redirect_uri must match what we used during authorization
       const body: Record<string, string> = {
@@ -1117,6 +1118,8 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         code: pkceData.upstreamCode,
         client_id: config.clientId!, // Always use our registered client_id
         redirect_uri: getCallbackUrl(req), // Always use our callback URL
+        // Only for a code issued with a challenge: Nestr refuses it otherwise
+        ...(pkceData.upstreamVerifier ? { code_verifier: pkceData.upstreamVerifier } : {}),
       };
 
       // Use our server's client secret to talk to Nestr

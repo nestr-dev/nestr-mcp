@@ -29,8 +29,16 @@ export interface RegisteredClient {
 export interface PendingAuthWithPKCE {
   /** Our own random state, the one Nestr sends back. Never a client's value. */
   state: string;
-  /** The client's `state`, returned to it with the code */
-  clientState?: string;
+  /**
+   * The client's `state`, returned to it with the code; null when it sent none.
+   * Undefined on a record from v0.2.18 or older, where `state` is the client's own.
+   */
+  clientState?: string | null;
+  /**
+   * Our PKCE verifier towards Nestr. Never leaves this server except to Nestr's
+   * token endpoint. Undefined on a record from v0.2.18 or older.
+   */
+  upstreamVerifier?: string;
   redirectUri: string;
   clientId: string;
   codeChallenge?: string;
@@ -70,8 +78,10 @@ export interface StoredOAuthSession {
  * code, the PKCE challenge, and the request that the token request has to match.
  */
 export interface PkceForCodeData {
-  /** Nestr's code. Only ever sent to Nestr: it would work there without PKCE. */
+  /** Nestr's code. Only ever sent to Nestr. */
   upstreamCode: string;
+  /** Our PKCE verifier for `upstreamCode`, when it was issued for a challenge */
+  upstreamVerifier?: string;
   clientId: string;
   redirectUri: string;
   codeChallenge: string;

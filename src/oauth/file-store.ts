@@ -9,7 +9,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import type {
   OAuthStore,
   RegisteredClient,
@@ -281,8 +281,10 @@ class FileStore implements OAuthStore {
     for (const [claimed, expiresAt] of this.claimedCodes) {
       if (expiresAt <= now) this.claimedCodes.delete(claimed);
     }
-    if (this.claimedCodes.has(code)) return false;
-    this.claimedCodes.set(code, now + CLAIMED_CODE_TTL_MS);
+    // Hashed like in the Redis store: a fixed size, and no usable code kept
+    const key = createHash("sha256").update(code).digest("hex");
+    if (this.claimedCodes.has(key)) return false;
+    this.claimedCodes.set(key, now + CLAIMED_CODE_TTL_MS);
     return true;
   }
 
