@@ -96,6 +96,15 @@ export function isValidGtmId(id: string | undefined): id is string {
   return !!id && GTM_ID_REGEX.test(id);
 }
 
+/**
+ * The cookie banner's script. Tag Manager's consent tag wants to load it from
+ * unpkg.com, unversioned; the CSP blocks that and the page loads this copy.
+ */
+export const COOKIE_CONSENT_SCRIPT = {
+  src: "/vendor/cookie-consent-1.0.0/cookie-consent.min.js",
+  integrity: "sha384-9LlRaprv2GUPgqlFWDo3cX/0Gry8GtnKWDHlB0uhnt3Mrt43CdjHdWC06pK4lJpB",
+};
+
 export function escapeHtml(text: string): string {
   const htmlEscapes: Record<string, string> = {
     "&": "&amp;",
@@ -141,7 +150,9 @@ app.use(helmet({
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "https://www.googletagmanager.com"],
-      connectSrc: ["'self'", "https://www.google-analytics.com"],
+      // Analytics only (it uses the region1 host for visitors in the EU). Ad
+      // and pixel hosts are left out on purpose: they don't belong here.
+      connectSrc: ["'self'", "https://www.google-analytics.com", "https://region1.google-analytics.com"],
       imgSrc: ["'self'", "https://www.googletagmanager.com", "data:"],
       frameSrc: ["https://www.googletagmanager.com"],
     },
@@ -236,17 +247,35 @@ app.get("/", (_req, res) => {
   try {
     let html = fs.readFileSync(indexPath, "utf-8");
 
-    const gtmScript = `<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${GTM_ID}');</script>`;
+    // Deny consent before Tag Manager loads. The container's consent tag sets
+    // its own default, which grants ad_storage and replaces ours, so without a
+    // saved choice (the cc-settings cookie) also send an update: that one wins.
+    // The banner's script reads its settings from cc_wrapper_config, so load it
+    // at the moment the consent tag sets that.
+    const gtmScript = `<script>(function(w,d,s,l,i,k){w[l]=w[l]||[];function gtag(){w[l].push(arguments);}
+var no={ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',
+analytics_storage:'denied',personalization_storage:'denied'};
+gtag('consent','default',no);
+if(!/(^|; )cc-settings=/.test(d.cookie))gtag('consent','update',no);
+Object.defineProperty(w,k,{configurable:true,set:function(v){
+Object.defineProperty(w,k,{configurable:true,writable:true,value:v});
+var c=d.createElement(s);c.src='${COOKIE_CONSENT_SCRIPT.src}';c.integrity='${COOKIE_CONSENT_SCRIPT.integrity}';
+c.onload=function(){var e=d.getElementById('cookie-settings-link');if(e)e.hidden=false;};d.head.appendChild(c);}});
+w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});
+var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;
+j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','${GTM_ID}','cc_wrapper_config');</script>`;
 
     const gtmNoscript = `<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${GTM_ID}"
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`;
 
     html = html.replace("<!-- __GTM_SCRIPT__ -->", gtmScript);
     html = html.replace("<!-- __GTM_NOSCRIPT__ -->", gtmNoscript);
+    // The banner's script opens its settings from any data-cc="c-settings" element
+    html = html.replace(
+      "<!-- __COOKIE_SETTINGS__ -->",
+      `<span id="cookie-settings-link" hidden> | <a href="#cookie-settings" data-cc="c-settings">Cookie settings</a></span>`,
+    );
 
     res.setHeader("Content-Type", "text/html");
     res.send(html);

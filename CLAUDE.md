@@ -127,7 +127,8 @@ src/
 
 web/
 ├── index.html        # Landing page for mcp.nestr.io
-└── styles.css        # Landing page styles
+├── styles.css        # Landing page styles
+└── vendor/           # Cookie banner script, unmodified from npm (see its README)
 ```
 
 ## OAuth Flow
@@ -244,6 +245,10 @@ GA4_API_SECRET=your-api-secret   # From GA4 Admin → Data Streams → Measureme
 | `mcp_error` | Error occurred | `error_type`, `error_message`, `tool_name` |
 
 All events include: `app: "nestr_mcp"`, `mcp_client`, `transport`, and `user_id` (when available).
+
+### Landing page consent
+
+With `GTM_ID` set, the landing page denies all ad and analytics consent before Tag Manager loads, and the visitor's choice in the cookie banner updates it. The banner is configured by the consent tag in Tag Manager; its script is served from `web/vendor/`. The CSP in `src/http.ts` allows Google Analytics but no ad or pixel hosts and no public CDN for scripts. `tests/landing-csp.test.ts` holds the exact lists.
 
 ### Cross-Domain Tracking
 
