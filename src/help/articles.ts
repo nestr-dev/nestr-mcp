@@ -534,7 +534,11 @@ async function downscaleImage(buf: Buffer, mimeType: string): Promise<{ data: Bu
     // resized version when the source is wide: model image-token cost tracks
     // pixel count, so fewer pixels is the win even if JPEG bytes don't shrink.
     img.resize({ w: MAX_IMAGE_WIDTH });
-    const out = Buffer.from(await img.getBuffer("image/jpeg", { quality: IMAGE_JPEG_QUALITY }));
+    // 4:4:4 keeps coloured text in screenshots sharp; jimp 2 defaults to 4:2:0
+    // below quality 90.
+    const out = Buffer.from(
+      await img.getBuffer("image/jpeg", { quality: IMAGE_JPEG_QUALITY, chromaSubsampling: "4:4:4" }),
+    );
     return { data: out, mimeType: "image/jpeg" };
   } catch {
     return { data: buf, mimeType };
