@@ -131,7 +131,7 @@ export interface AuthorizationServerMetadata {
  * acting as an authorization server (proxying to Nestr).
  *
  * PKCE Support: We advertise S256 support because we handle PKCE verification
- * in our proxy layer, even though Nestr doesn't support PKCE natively.
+ * for clients in our proxy layer, separately from the PKCE we use towards Nestr.
  */
 export function getAuthorizationServerMetadata(mcpServerBaseUrl?: string): AuthorizationServerMetadata {
   const config = getOAuthConfig();
@@ -167,7 +167,7 @@ export function getAuthorizationServerMetadata(mcpServerBaseUrl?: string): Autho
     };
   }
 
-  // Fall back to Nestr directly (no PKCE, no registration)
+  // Fall back to Nestr directly (no registration)
   const nestrBase = config.authorizationEndpoint.replace(/\/dialog\/oauth$/, "");
   return {
     issuer: nestrBase,

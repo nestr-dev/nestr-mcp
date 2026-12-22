@@ -9,7 +9,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { createHash, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import type {
   OAuthStore,
   RegisteredClient,
@@ -38,6 +38,7 @@ const IV_LENGTH = 16;
 // TTL constants
 const PENDING_AUTH_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const PKCE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const CLAIMED_CODE_TTL_MS = 10 * 60 * 1000; // Nestr codes live 5 minutes
 const MCP_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 interface McpSessionRecord extends StoredMcpSession {
@@ -250,9 +251,9 @@ class FileStore implements OAuthStore {
     saveJsonFile(PKCE_FOR_CODE_FILE, data);
   }
 
-  async storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string): Promise<void> {
+  async storePkceForCode(code: string, data: Omit<PkceForCodeData, "createdAt">): Promise<void> {
     const cache = this.loadPkceForCode();
-    cache.set(code, { codeChallenge, codeChallengeMethod, createdAt: Date.now() });
+    cache.set(code, { ...data, createdAt: Date.now() });
     this.savePkceForCode();
   }
 
@@ -270,6 +271,21 @@ class FileStore implements OAuthStore {
     cache.delete(code);
     this.savePkceForCode();
     return pkce;
+  }
+
+  // In memory only: the file store serves a single process
+  private claimedCodes = new Map<string, number>();
+
+  async claimUpstreamCode(code: string): Promise<boolean> {
+    const now = Date.now();
+    for (const [claimed, expiresAt] of this.claimedCodes) {
+      if (expiresAt <= now) this.claimedCodes.delete(claimed);
+    }
+    // Hashed like in the Redis store: a fixed size, and no usable code kept
+    const key = createHash("sha256").update(code).digest("hex");
+    if (this.claimedCodes.has(key)) return false;
+    this.claimedCodes.set(key, now + CLAIMED_CODE_TTL_MS);
+    return true;
   }
 
   // ---- Sessions ----

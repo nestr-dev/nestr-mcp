@@ -49,6 +49,7 @@ import {
   exchangeCodeForTokens,
   storeOAuthSession,
   verifyPKCE,
+  generateAuthorizationCode,
   getOAuthSession,
 } from "./oauth/flow.js";
 import {
@@ -64,6 +65,13 @@ import {
   constantTimeCompare,
   validateRedirectUri,
 } from "./oauth/storage.js";
+import {
+  checkStringParams,
+  quoteForLog,
+  resolveScope,
+  validateResource,
+  type OAuthParamError,
+} from "./oauth/params.js";
 import { analytics, type AnalyticsContext } from "./analytics/index.js";
 import "./analytics/ga4.js";
 import helmet from "helmet";
@@ -124,6 +132,9 @@ export function parseTrustProxyHops(raw: string | undefined): number {
 export const app = express();
 
 app.set("trust proxy", parseTrustProxyHops(process.env.TRUST_PROXY_HOPS));
+// Parse `a[]=x` and `a[b]=x` in a query as the form parser does in a body, so
+// both kinds of OAuth request get the same parameter checks.
+app.set("query parser", "extended");
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -162,6 +173,15 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 app.use(express.json({ limit: "1mb" }));
 
 const oauthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "too_many_requests", error_description: "Too many requests, please try again later" },
+});
+
+// Separate from oauthLimiter, so that a sign-in doesn't count twice
+const callbackLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
   standardHeaders: true,
@@ -285,6 +305,12 @@ app.post("/oauth/register", registerLimiter, express.json(), async (req: Request
       scope,
     } = req.body;
 
+    const invalidParam = checkStringParams(req.body, ["client_name", "scope", "token_endpoint_auth_method"]);
+    if (invalidParam) {
+      res.status(400).json({ ...invalidParam, error: "invalid_client_metadata" });
+      return;
+    }
+
     // Limit total registered clients to prevent unbounded growth
     const MAX_REGISTERED_CLIENTS = 1000;
     if (await store.getClientCount() >= MAX_REGISTERED_CLIENTS) {
@@ -359,7 +385,8 @@ app.post("/oauth/register", registerLimiter, express.json(), async (req: Request
       grant_types: requestedGrantTypes,
       response_types: response_types || ["code"],
       token_endpoint_auth_method: tokenEndpointAuthMethod,
-      scope: scope || "user nest",
+      // May differ from the request: RFC 7591 §3.2.1, the response says what was registered
+      scope: resolveScope(scope),
       registered_at: Date.now(),
     };
 
@@ -406,6 +433,25 @@ function getCallbackUrl(req: Request): string {
 }
 
 /**
+ * Send an authorization error to the client (RFC 6749 §4.1.2.1).
+ * Only call this with a redirect_uri that was validated against the registration.
+ */
+function redirectAuthorizationError(
+  req: Request,
+  res: Response,
+  redirectUri: string,
+  state: string | undefined,
+  { error, error_description }: OAuthParamError,
+): void {
+  const url = new URL(redirectUri);
+  url.searchParams.set("error", error);
+  url.searchParams.set("error_description", error_description);
+  if (state) url.searchParams.set("state", state);
+  url.searchParams.set("iss", getServerBaseUrl(req));
+  res.redirect(url.toString());
+}
+
+/**
  * OAuth Authorization Endpoint
  *
  * Initiates the OAuth flow by redirecting the user to Nestr's authorization page.
@@ -415,7 +461,8 @@ function getCallbackUrl(req: Request): string {
  *   - client_id: Registered client ID (required for MCP clients)
  *   - redirect_uri: Where to redirect after auth (required)
  *   - response_type: Must be "code"
- *   - scope: Requested scopes
+ *   - scope: Requested scopes; unknown ones are dropped
+ *   - resource: (optional) RFC 8707 resource indicator, must be this server
  *   - state: CSRF protection state
  *   - code_challenge: PKCE challenge (required by MCP spec)
  *   - code_challenge_method: Must be "S256"
@@ -425,6 +472,15 @@ function getCallbackUrl(req: Request): string {
 app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) => {
   const config = getOAuthConfig();
   const store = getStore();
+
+  const invalidParam = checkStringParams(req.query, [
+    "client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge",
+    "code_challenge_method", "client_consumer", "client_version", "_ga_client_id",
+  ]);
+  if (invalidParam) {
+    res.status(400).json(invalidParam);
+    return;
+  }
 
   // Extract OAuth parameters
   const clientId = req.query.client_id as string | undefined;
@@ -439,6 +495,8 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
   // persists it on the issued token row (see PR #1392) for triage / outdated-install
   // detection. We just plumb the URL param through.
   const clientVersion = req.query.client_version as string | undefined;
+
+  const checkedResource = validateResource(req.query.resource);
 
   // GA4 analytics: use provided client_id or generate new one for tracking
   const gaClientId = (req.query._ga_client_id as string | undefined) ||
@@ -470,6 +528,11 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
         error: "invalid_redirect_uri",
         error_description: "redirect_uri does not match registered URIs",
       });
+      return;
+    }
+
+    if ("error" in checkedResource) {
+      redirectAuthorizationError(req, res, redirectUri, state, checkedResource);
       return;
     }
 
@@ -513,7 +576,8 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
       const { authUrl } = await createAuthorizationRequest({
         clientId,
         redirectUri, // MCP client's redirect_uri (stored for later)
-        scope,
+        scope: resolveScope(scope, client.scope),
+        resource: checkedResource.resource,
         state,
         codeChallenge,
         codeChallengeMethod: codeChallengeMethod || "S256",
@@ -561,6 +625,12 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
       });
       return;
     }
+  }
+
+  // Without a client there is no validated redirect_uri to send the error to
+  if ("error" in checkedResource) {
+    res.status(400).json(checkedResource);
+    return;
   }
 
   // Legacy flow (browser-based, no client_id)
@@ -617,11 +687,11 @@ app.get("/oauth/authorize", oauthLimiter, async (req: Request, res: Response) =>
  *   - error: Error code if authorization failed
  *   - error_description: Human-readable error description
  */
-app.get("/oauth/callback", async (req: Request, res: Response) => {
+app.get("/oauth/callback", callbackLimiter, async (req: Request, res: Response) => {
   const { code, state, error, error_description } = req.query;
 
   // Handle OAuth errors
-  if (error) {
+  if (error && !checkStringParams(req.query, ["error", "error_description"])) {
     console.error(`OAuth error: ${error} - ${error_description}`);
     const safeError = escapeHtml(String(error_description || error));
     res.status(400).send(`
@@ -639,14 +709,32 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
   }
 
   // Validate required params
-  if (!code || !state) {
+  if (!code || !state || typeof code !== "string" || typeof state !== "string") {
     res.status(400).send(`
       <!DOCTYPE html>
       <html>
         <head><title>Invalid Callback</title></head>
         <body style="font-family: system-ui; padding: 40px; text-align: center;">
           <h1>Invalid Callback</h1>
-          <p>Missing required parameters (code or state).</p>
+          <p>Missing or invalid parameters (code or state).</p>
+          <p><a href="/">Return to home</a></p>
+        </body>
+      </html>
+    `);
+    return;
+  }
+
+  // A code counts once, whatever state it arrives with. This is a second layer:
+  // under another state Nestr also refuses it, because our verifier won't match.
+  if (!(await getStore().claimUpstreamCode(code))) {
+    console.warn("OAuth: callback refused, this code was already received");
+    res.status(400).send(`
+      <!DOCTYPE html>
+      <html>
+        <head><title>Already Used</title></head>
+        <body style="font-family: system-ui; padding: 40px; text-align: center;">
+          <h1>Already Used</h1>
+          <p>This authorization was already used. Please sign in again.</p>
           <p><a href="/">Return to home</a></p>
         </body>
       </html>
@@ -655,7 +743,7 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
   }
 
   // Get pending auth request
-  const pending = await getPendingAuth(state as string);
+  const pending = await getPendingAuth(state);
   if (!pending) {
     res.status(400).send(`
       <!DOCTYPE html>
@@ -672,18 +760,26 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
   }
 
   try {
-    if (pending.codeChallenge && pending.clientId?.startsWith("mcp-")) {
+    // Every request from a registered client has a challenge; the browser flow never has
+    if (pending.codeChallenge) {
       console.log(`OAuth: Redirecting code to MCP client ${pending.clientId}`);
 
-      await getStore().storePkceForCode(
-        code as string,
-        pending.codeChallenge,
-        pending.codeChallengeMethod || "S256"
-      );
+      // The client gets a code of ours; Nestr's code and our verifier stay here
+      const clientCode = generateAuthorizationCode();
+      await getStore().storePkceForCode(clientCode, {
+        upstreamCode: code,
+        upstreamVerifier: pending.upstreamVerifier,
+        clientId: pending.clientId,
+        redirectUri: pending.redirectUri,
+        codeChallenge: pending.codeChallenge,
+        codeChallengeMethod: pending.codeChallengeMethod || "S256",
+        resource: pending.resource,
+      });
 
       const clientRedirect = new URL(pending.redirectUri);
-      clientRedirect.searchParams.set("code", code as string);
-      clientRedirect.searchParams.set("state", state as string);
+      clientRedirect.searchParams.set("code", clientCode);
+      const clientState = pending.clientState === undefined ? state : pending.clientState;
+      if (clientState) clientRedirect.searchParams.set("state", clientState);
       clientRedirect.searchParams.set("iss", getServerBaseUrl(req));
 
       res.redirect(clientRedirect.toString());
@@ -693,7 +789,7 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
     // Legacy browser flow: exchange code for tokens ourselves
     console.log("OAuth: Exchanging authorization code for tokens (browser flow)");
     const callbackUrl = getCallbackUrl(req);
-    const tokens = await exchangeCodeForTokens(code as string, callbackUrl);
+    const tokens = await exchangeCodeForTokens(code, callbackUrl, pending.upstreamVerifier);
 
     // Try to fetch user_id for analytics (non-blocking)
     let userId: string | undefined;
@@ -754,7 +850,8 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
  *
  * Request body:
  *   - client_id: The registered client ID
- *   - scope: (optional) Requested scopes
+ *   - scope: (optional) Requested scopes; unknown ones are dropped
+ *   - resource: (optional) RFC 8707 resource indicator, must be this server
  *   - client_consumer: (optional) Identifier for the MCP client (e.g., "claude-code", "cursor")
  *
  * Response:
@@ -769,7 +866,14 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
   const config = getOAuthConfig();
 
   try {
-    const { client_id, scope, client_consumer, client_version } = req.body;
+    const params = req.body ?? {};
+    const { client_id, scope, resource, client_consumer, client_version } = params;
+
+    const invalidParam = checkStringParams(params, ["client_id", "scope", "client_consumer", "client_version"]);
+    if (invalidParam) {
+      res.status(400).json(invalidParam);
+      return;
+    }
 
     // Require client_id
     if (!client_id) {
@@ -782,6 +886,7 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
 
     // Validate client_id: must be a registered dynamic client or the server's own client
     let registeredClientName: string | undefined;
+    let registeredScope: string | undefined;
     if (client_id.startsWith("mcp-")) {
       const client = await getStore().getClient(client_id);
       if (!client) {
@@ -792,11 +897,18 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
         return;
       }
       registeredClientName = client.client_name;
+      registeredScope = client.scope;
     } else if (client_id !== config.clientId) {
       res.status(401).json({
         error: "invalid_client",
         error_description: "Unknown client",
       });
+      return;
+    }
+
+    const checkedResource = validateResource(resource);
+    if ("error" in checkedResource) {
+      res.status(400).json(checkedResource);
       return;
     }
 
@@ -809,7 +921,7 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
     // Proxy to Nestr's device authorization endpoint
     const body: Record<string, string> = {
       client_id: config.clientId!, // Use our registered client_id with Nestr
-      scope: scope || config.scopes.join(" "),
+      scope: resolveScope(scope, registeredScope),
     };
 
     // Pass client_consumer to Nestr for token metadata
@@ -849,10 +961,23 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
 });
 
 /**
+ * Client credentials from an HTTP Basic Authorization header (RFC 6749 §2.3.1).
+ * Clients registered with client_secret_basic send their client_id only here.
+ */
+function getBasicCredentials(req: Request): { clientId?: string; clientSecret?: string } {
+  const match = /^Basic\s+(\S+)$/i.exec(req.get("authorization") ?? "");
+  if (!match) return {};
+  const decoded = Buffer.from(match[1], "base64").toString("utf-8");
+  const separator = decoded.indexOf(":");
+  if (separator < 0) return {};
+  return { clientId: decoded.slice(0, separator), clientSecret: decoded.slice(separator + 1) };
+}
+
+/**
  * OAuth Token Endpoint (Proxy to Nestr with PKCE verification)
  *
  * Proxies token requests to Nestr's OAuth server.
- * Handles PKCE verification locally (since Nestr doesn't support PKCE).
+ * Verifies the client's PKCE locally, and uses a verifier of our own towards Nestr.
  *
  * Supports:
  *   - grant_type=authorization_code (exchange code for tokens, with PKCE verification)
@@ -860,6 +985,7 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
  *   - grant_type=urn:ietf:params:oauth:grant-type:device_code (device flow polling)
  *
  * Optional parameters:
+ *   - resource: RFC 8707 resource indicator, must be this server (all grant types)
  *   - client_consumer: Identifier for the MCP client (e.g., "claude-code", "cursor")
  *     Passed to Nestr for token metadata to differentiate tokens by consuming client.
  */
@@ -867,7 +993,8 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
   const config = getOAuthConfig();
 
   try {
-    // Get form body params
+    // Get form body params (Express leaves the body undefined when there is none)
+    const params = req.body ?? {};
     const {
       grant_type,
       code,
@@ -876,9 +1003,30 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
       client_id,
       client_secret,
       code_verifier,
+      resource,
       client_consumer,
       client_version,
-    } = req.body;
+    } = params;
+
+    const invalidParam = checkStringParams(params, [
+      "grant_type", "code", "redirect_uri", "refresh_token", "client_id", "client_secret",
+      "code_verifier", "device_code", "client_consumer", "client_version",
+    ]);
+    if (invalidParam) {
+      res.status(400).json(invalidParam);
+      return;
+    }
+
+    const basic = getBasicCredentials(req);
+    const requestClientId: string | undefined = client_id || basic.clientId;
+    const requestClientSecret: string | undefined = client_secret || basic.clientSecret;
+
+    // Checked for every grant type, before a code is consumed or sent upstream
+    const checkedResource = validateResource(resource);
+    if ("error" in checkedResource) {
+      res.status(400).json(checkedResource);
+      return;
+    }
 
     if (grant_type === "authorization_code") {
       if (!code) {
@@ -889,64 +1037,89 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         return;
       }
 
-      // For MCP clients using dynamic registration, we need to verify PKCE
-      // The pending auth contains the code_challenge we need to verify against
-      // Note: We use the 'state' from the original request which was embedded in the code flow
+      // RFC 6749 §5.2: a 401 to a client that used the Authorization header names its scheme
+      const refuseClient = (error_description: string) => {
+        if (/^Basic\b/i.test(req.get("authorization") ?? "")) {
+          res.setHeader("WWW-Authenticate", 'Basic realm="nestr-mcp"');
+        }
+        res.status(401).json({ error: "invalid_client", error_description });
+      };
 
       // If client_id is a dynamically registered client, validate credentials
-      if (client_id && client_id.startsWith("mcp-")) {
-        const client = await getStore().getClient(client_id);
+      const client = requestClientId?.startsWith("mcp-")
+        ? await getStore().getClient(requestClientId)
+        : undefined;
+      if (requestClientId?.startsWith("mcp-")) {
         if (!client) {
-          res.status(401).json({
-            error: "invalid_client",
-            error_description: "Unknown client",
-          });
+          refuseClient("Unknown client");
           return;
         }
 
         // Validate client secret (constant-time comparison to prevent timing attacks)
-        if (client.client_secret && !constantTimeCompare(client.client_secret, client_secret || "")) {
-          res.status(401).json({
-            error: "invalid_client",
-            error_description: "Invalid client credentials",
-          });
+        if (client.client_secret && !constantTimeCompare(client.client_secret, requestClientSecret || "")) {
+          refuseClient("Invalid client credentials");
           return;
         }
       }
 
-      // PKCE verification for all authorization_code grants
+      // Every code of ours got a record in /oauth/callback, and
+      // the first attempt consumes it, whatever the outcome. So a missing record
+      // means a used, expired or unknown code.
       const pkceData = await getStore().consumePkceForCode(code);
-      if (pkceData) {
-        // PKCE was stored for this code - verify it
-        if (!code_verifier) {
-          res.status(400).json({
-            error: "invalid_request",
-            error_description: "code_verifier is required for PKCE",
-          });
-          return;
-        }
-
-        if (!verifyPKCE(code_verifier, pkceData.codeChallenge, pkceData.codeChallengeMethod)) {
-          console.warn(`PKCE verification failed for client ${client_id}`);
-          res.status(400).json({
-            error: "invalid_grant",
-            error_description: "PKCE verification failed",
-          });
-          return;
-        }
-      } else if (client_id?.startsWith("mcp-")) {
-        // PKCE data missing for an MCP client — code may have been retried or expired
-        console.warn(`PKCE data missing for mcp- client ${client_id} — code may have been retried`);
+      if (!pkceData) {
+        console.warn(`OAuth Token: no PKCE record for the code sent by client ${client ? client.client_id : quoteForLog(requestClientId)}`);
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "Authorization code is invalid, expired or already used",
+        });
+        return;
       }
 
-      // Build the request to Nestr's token endpoint (without PKCE - Nestr doesn't support it)
+      // redirect_uri may be absent: OAuth 2.1 dropped it from the token request
+      if (
+        requestClientId !== pkceData.clientId ||
+        (redirect_uri && redirect_uri !== pkceData.redirectUri)
+      ) {
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "client_id or redirect_uri does not match the authorization request",
+        });
+        return;
+      }
+
+      if (!code_verifier) {
+        res.status(400).json({
+          error: "invalid_request",
+          error_description: "code_verifier is required for PKCE",
+        });
+        return;
+      }
+
+      if (!verifyPKCE(code_verifier, pkceData.codeChallenge, pkceData.codeChallengeMethod)) {
+        console.warn(`PKCE verification failed for client ${requestClientId}`);
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "PKCE verification failed",
+        });
+        return;
+      }
+
+      const matchedResource = validateResource(resource, pkceData.resource);
+      if ("error" in matchedResource) {
+        res.status(400).json(matchedResource);
+        return;
+      }
+
+      // Build the request to Nestr's token endpoint (with our own verifier, not the client's)
       // IMPORTANT: Always use OUR callback URL and client credentials when talking to Nestr
       // The redirect_uri must match what we used during authorization
       const body: Record<string, string> = {
         grant_type,
-        code,
+        code: pkceData.upstreamCode,
         client_id: config.clientId!, // Always use our registered client_id
         redirect_uri: getCallbackUrl(req), // Always use our callback URL
+        // Only for a code issued with a challenge: Nestr refuses it otherwise
+        ...(pkceData.upstreamVerifier ? { code_verifier: pkceData.upstreamVerifier } : {}),
       };
 
       // Use our server's client secret to talk to Nestr
@@ -991,9 +1164,9 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
       // ever refreshes stays registered for its next /oauth/authorize. A miss is
       // not rejected: registrations that lapsed under the old 24h TTL must keep
       // refreshing, and Nestr validates the refresh token itself.
-      if (typeof client_id === "string" && client_id.startsWith("mcp-")) {
+      if (requestClientId?.startsWith("mcp-")) {
         try {
-          await getStore().getClient(client_id);
+          await getStore().getClient(requestClientId);
         } catch (err) {
           console.error("OAuth Token: failed to refresh client registration TTL:", err);
         }
@@ -1003,7 +1176,7 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
       const body: Record<string, string> = {
         grant_type,
         refresh_token,
-        client_id: config.clientId || client_id,
+        client_id: config.clientId || requestClientId || "",
       };
 
       if (config.clientSecret) {
@@ -1027,7 +1200,7 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
 
     // Device code grant type (RFC 8628)
     if (grant_type === "urn:ietf:params:oauth:grant-type:device_code") {
-      const { device_code } = req.body;
+      const { device_code } = params;
 
       if (!device_code) {
         res.status(400).json({

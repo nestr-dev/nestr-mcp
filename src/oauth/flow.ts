@@ -7,8 +7,9 @@
  * PKCE Support:
  * - MCP clients send PKCE parameters (code_challenge) to this server
  * - We verify the code_verifier against the stored code_challenge
- * - We proxy to Nestr WITHOUT PKCE (Nestr doesn't support it)
- * - This provides PKCE security from the MCP client's perspective
+ * - Towards Nestr we are the client, with a verifier of our own per authorization.
+ *   Nestr doesn't require PKCE of us, but enforces it once we send a challenge, so
+ *   a code only works for the authorization it was issued for
  */
 
 import { randomBytes, createHash } from "node:crypto";
@@ -74,6 +75,21 @@ export function generateCodeChallenge(verifier: string): string {
 }
 
 /**
+ * The PKCE parameters for Nestr's authorization URL. The method has to be named:
+ * without it Nestr assumes `plain`.
+ */
+function upstreamChallenge(verifier: string) {
+  return { code_challenge: generateCodeChallenge(verifier), code_challenge_method: "S256" };
+}
+
+/**
+ * Generate an authorization code to give to a client (256 bits)
+ */
+export function generateAuthorizationCode(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
  * Generate OAuth state parameter
  */
 export function generateState(): string {
@@ -87,6 +103,9 @@ export interface AuthorizationRequestParams {
   clientId: string;
   redirectUri: string;
   scope?: string;
+  /** Validated `resource` values (RFC 8707), kept to check the token request against */
+  resource?: string[];
+  /** The client's own state, returned to it with the code */
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
@@ -115,7 +134,7 @@ export interface AuthorizationRequestParams {
  * Create a new pending auth request and return the authorization URL
  *
  * Supports PKCE: We store the code_challenge and verify it when the client
- * exchanges the code. Nestr doesn't support PKCE, so we handle it in our proxy.
+ * exchanges the code. Towards Nestr we use a separate verifier of our own.
  */
 export async function createAuthorizationRequest(
   redirectUri: string,
@@ -140,22 +159,25 @@ export async function createAuthorizationRequest(
     }
 
     const state = generateState();
+    const upstreamVerifier = generateCodeVerifier();
 
     // Store pending auth
     await store.storePendingAuth({
       state,
+      upstreamVerifier,
       redirectUri: redirectUriOrParams,
       clientId: config.clientId,
       createdAt: Date.now(),
     });
 
-    // Build authorization URL (without PKCE - Nestr doesn't support it)
+    // Build authorization URL
     const urlParams = new URLSearchParams({
       response_type: "code",
       client_id: config.clientId,
       redirect_uri: redirectUriOrParams,
       state,
       scope: config.scopes.join(" "),
+      ...upstreamChallenge(upstreamVerifier),
     });
 
     const authUrl = `${config.authorizationEndpoint}?${urlParams}`;
@@ -164,24 +186,30 @@ export async function createAuthorizationRequest(
 
   // New signature with full params (for dynamic client registration)
   const params = redirectUriOrParams;
-  const state = params.state || generateState();
+  // Always our own: with a client's value, a second request using the same state
+  // would replace the first and receive its code.
+  const state = generateState();
+  const upstreamVerifier = generateCodeVerifier();
 
   // Store pending auth with PKCE info
   // redirectUri here is the MCP CLIENT's redirect_uri (where we redirect with the code)
   await store.storePendingAuth({
     state,
+    clientState: params.state ?? null,
+    upstreamVerifier,
     redirectUri: params.redirectUri, // MCP client's callback URL
     clientId: params.clientId,
     codeChallenge: params.codeChallenge,
     codeChallengeMethod: params.codeChallengeMethod,
     createdAt: Date.now(),
     scope: params.scope,
+    resource: params.resource,
     clientConsumer: params.clientConsumer,
     clientVersion: params.clientVersion,
     gaClientId: params.gaClientId,
   });
 
-  // Build authorization URL for Nestr (without PKCE - we handle it ourselves)
+  // Build authorization URL for Nestr, with our own PKCE challenge, not the client's
   // Use our configured client_id to talk to Nestr
   // IMPORTANT: We tell Nestr to redirect back to OUR callback, not the MCP client's
   const nestrClientId = config.clientId || params.clientId;
@@ -195,6 +223,7 @@ export async function createAuthorizationRequest(
     redirect_uri: params.redirectUri, // Will be overridden by caller with our callback URL
     state,
     scope: params.scope || config.scopes.join(" "),
+    ...upstreamChallenge(upstreamVerifier),
   });
 
   // Pass client_consumer to Nestr for token metadata (identifies MCP client like claude-code, cursor)
@@ -247,10 +276,14 @@ export function verifyPKCE(
 
 /**
  * Exchange authorization code for tokens
+ *
+ * @param codeVerifier - Our PKCE verifier. Leave out when the authorization had no
+ *   challenge: Nestr refuses a verifier it has no challenge for.
  */
 export async function exchangeCodeForTokens(
   code: string,
-  redirectUri: string
+  redirectUri: string,
+  codeVerifier?: string
 ): Promise<TokenResponse> {
   const config = getOAuthConfig();
 
@@ -263,6 +296,7 @@ export async function exchangeCodeForTokens(
     code,
     redirect_uri: redirectUri,
     client_id: config.clientId,
+    ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
   };
 
   // Add client secret (required by Nestr)

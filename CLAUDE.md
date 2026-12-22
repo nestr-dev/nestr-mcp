@@ -83,7 +83,7 @@ tests/
 | `NESTR_UPLOAD_DIRS` | Stdio only: extra folders `filePath` may read from (path-delimiter separated, `~` expanded). The working directory is allowed unless it is `/` or the home folder; hidden files and folders never are. | No |
 | `NESTR_OAUTH_CLIENT_ID` | OAuth client ID (for registered clients) | No |
 | `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret (for registered clients) | No |
-| `MCP_RESOURCE_URL` | MCP resource identifier (default: `https://mcp.nestr.io/mcp`) | No |
+| `MCP_RESOURCE_URL` | MCP resource identifier (default: `https://mcp.nestr.io/mcp`). OAuth requests whose `resource` names anything but this URL or its `/readonly` counterpart are refused with `invalid_target`, so set it to the public `/mcp` URL on any other host. | No |
 | `PORT` | HTTP server port (default: `3000`) | No (HTTP only) |
 | `TRUST_PROXY_HOPS` | Reverse proxies in front of the server (default: `1`). Sets Express `trust proxy`, so `req.ip` (the rate-limit key) is the address this many hops from the right of `X-Forwarded-For`. Must equal the real proxy count: higher lets clients spoof their IP. Non-negative integer only; anything else warns and uses `1`. | No (HTTP only) |
 | `GTM_ID` or `NESTR_GTM_ID` | Google Tag Manager container ID (e.g., `GTM-XXXXXXX`) | No (HTTP only) |
@@ -118,6 +118,7 @@ src/
 ├── oauth/
 │   ├── config.ts     # OAuth configuration and metadata (RFC 9728)
 │   ├── flow.ts       # OAuth authorization code flow with PKCE
+│   ├── params.ts     # Validation of the resource (RFC 8707) and scope parameters
 │   └── storage.ts    # Persistent storage for OAuth sessions and clients
 └── tools/
     └── index.ts      # Tool definitions and handlers

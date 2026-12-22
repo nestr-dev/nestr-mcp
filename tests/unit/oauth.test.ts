@@ -124,6 +124,23 @@ describe("validateRedirectUri", () => {
     expect(validateRedirectUri(client, "http://localhost:3000/other")).toBe(false);
   });
 
+  it("rejects a loopback URI with a query the registration doesn't have", () => {
+    const client = { redirect_uris: ["http://localhost:3000/callback"] };
+    expect(validateRedirectUri(client, "http://localhost:3000/callback?evil=1")).toBe(false);
+    expect(validateRedirectUri(client, "http://127.0.0.1:8080/callback?evil=1")).toBe(false);
+  });
+
+  it("rejects a loopback URI with a fragment the registration doesn't have", () => {
+    const client = { redirect_uris: ["http://localhost:3000/callback"] };
+    expect(validateRedirectUri(client, "http://localhost:8080/callback#x")).toBe(false);
+  });
+
+  it("allows a different loopback port when the registered query matches", () => {
+    const client = { redirect_uris: ["http://localhost:3000/callback?app=1"] };
+    expect(validateRedirectUri(client, "http://localhost:8080/callback?app=1")).toBe(true);
+    expect(validateRedirectUri(client, "http://localhost:8080/callback")).toBe(false);
+  });
+
   it("does not apply port-agnostic matching for non-localhost", () => {
     const client = { redirect_uris: ["https://example.com:3000/callback"] };
     expect(validateRedirectUri(client, "https://example.com:8080/callback")).toBe(false);

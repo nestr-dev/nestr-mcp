@@ -27,13 +27,26 @@ export interface RegisteredClient {
  * Pending OAuth authorization with PKCE
  */
 export interface PendingAuthWithPKCE {
+  /** Our own random state, the one Nestr sends back. Never a client's value. */
   state: string;
+  /**
+   * The client's `state`, returned to it with the code; null when it sent none.
+   * Undefined on a record from v0.2.18 or older, where `state` is the client's own.
+   */
+  clientState?: string | null;
+  /**
+   * Our PKCE verifier towards Nestr. Never leaves this server except to Nestr's
+   * token endpoint. Undefined on a record from v0.2.18 or older.
+   */
+  upstreamVerifier?: string;
   redirectUri: string;
   clientId: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
   createdAt: number;
   scope?: string;
+  /** Validated `resource` values (RFC 8707), when the client sent any */
+  resource?: string[];
   /** Identifier for the MCP client (e.g., "claude-code", "cursor") for token metadata */
   clientConsumer?: string;
   /** MCP `clientInfo.version` from the initialize handshake (e.g., "1.4.2"). */
@@ -61,12 +74,21 @@ export interface StoredOAuthSession {
 }
 
 /**
- * PKCE challenge data indexed by authorization code
+ * What an authorization code of ours stands for, indexed by that code: Nestr's
+ * code, the PKCE challenge, and the request that the token request has to match.
  */
 export interface PkceForCodeData {
+  /** Nestr's code. Only ever sent to Nestr. */
+  upstreamCode: string;
+  /** Our PKCE verifier for `upstreamCode`, when it was issued for a challenge */
+  upstreamVerifier?: string;
+  clientId: string;
+  redirectUri: string;
   codeChallenge: string;
   codeChallengeMethod: string;
   createdAt: number;
+  /** `resource` values of the authorization request, when the client sent any */
+  resource?: string[];
 }
 
 /**
@@ -108,8 +130,14 @@ export interface OAuthStore {
   consumePendingAuth(state: string): Promise<PendingAuthWithPKCE | undefined>;
 
   // PKCE Codes (consume-once, 5-min TTL)
-  storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string): Promise<void>;
+  storePkceForCode(code: string, data: Omit<PkceForCodeData, "createdAt">): Promise<void>;
   consumePkceForCode(code: string): Promise<PkceForCodeData | undefined>;
+
+  /**
+   * Mark a code from Nestr as received. True only for the first caller, for
+   * longer than Nestr honours the code (5 minutes).
+   */
+  claimUpstreamCode(code: string): Promise<boolean>;
 
   // OAuth Sessions
   storeSession(sessionId: string, session: StoredOAuthSession): Promise<void>;
