@@ -52,6 +52,35 @@ describe("HTTP Server", () => {
     });
   });
 
+  describe("inline event handlers", () => {
+    // script-src-attr 'none' makes the browser ignore on*= attributes, so a
+    // handler written that way does nothing. Attach it with addEventListener.
+    const INLINE_HANDLER = /<[a-z][^>]*?[\s"'/]on[a-z]+\s*=[^>]*>/gi;
+
+    it("recognizes an inline handler", () => {
+      expect('<a href="#"\n onclick="go()">x</a>'.match(INLINE_HANDLER)).toHaveLength(1);
+      expect("<select onChange = go()>".match(INLINE_HANDLER)).toHaveLength(1);
+      expect('<a href="/on?one=1" class="on">onclick=</a>'.match(INLINE_HANDLER)).toBeNull();
+    });
+
+    it("are blocked by the CSP", async () => {
+      const res = await request(app).get("/");
+      expect(res.headers["content-security-policy"]).toContain("script-src-attr 'none'");
+    });
+
+    it.each([
+      ["landing page", "/", "Get Your Token"],
+      ["authorization failed", "/oauth/callback?error=access_denied", "Authorization Failed"],
+      ["invalid callback", "/oauth/callback", "Invalid Callback"],
+      ["session expired", "/oauth/callback?code=inline-handler-test&state=unknown", "Session Expired"],
+      ["code already used", "/oauth/callback?code=inline-handler-test&state=unknown", "Already Used"],
+    ])("are absent from the served HTML: %s", async (_name, url, marker) => {
+      const res = await request(app).get(url);
+      expect(res.text).toContain(marker);
+      expect(res.text.match(INLINE_HANDLER) ?? []).toEqual([]);
+    });
+  });
+
   // ─── Well-Known Metadata ──────────────────────────────────────────
 
   describe("GET /.well-known/oauth-protected-resource", () => {
