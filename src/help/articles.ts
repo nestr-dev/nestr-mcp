@@ -292,8 +292,9 @@ export function searchArticleIndex(
   limit = 10,
 ): ArticleSearchHit[] {
   // "e-mail" would split into "e" and "mail", and neither is the word "email".
+  // Pasted text can hold a Unicode hyphen, dash or minus instead of "-".
   const allTokens = fold(query)
-    .replace(/\be[- ]mail/g, "email")
+    .replace(/\be[- \u2010-\u2013\u2212]mail/g, "email")
     .split(/[^a-z0-9]+/)
     .filter(t => t.length >= 2);
   // Words that carry no topic signal are dropped before scoring. They are not

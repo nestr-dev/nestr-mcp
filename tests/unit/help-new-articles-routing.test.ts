@@ -101,6 +101,9 @@ describe("a common verb does not pick the article", () => {
     ["turn off e-mail", NOTIFICATIONS],
     ["turn off e-mails", NOTIFICATIONS],
     ["turn off e-mail notifications", NOTIFICATIONS],
+    // The Unicode hyphen and the non-breaking hyphen, as pasted text has them.
+    ["turn off e\u2010mail", NOTIFICATIONS],
+    ["turn off e\u2011mail", NOTIFICATIONS],
     ["turn off the daily digest", NOTIFICATIONS],
     ["turn off the digest", NOTIFICATIONS],
     ["turn off reminders", NOTIFICATIONS],
