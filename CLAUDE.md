@@ -61,6 +61,7 @@ tests/
   helpers/
     mock-store.ts               # In-memory OAuthStore for tests
   unit/
+    consent.test.ts             # Consent page signature, incl. the vector shared with Nestr
     oauth.test.ts               # PKCE, constantTimeCompare, validateRedirectUri
     http-helpers.test.ts        # getAuthToken, escapeHtml, isValidGtmId
     tools-helpers.test.ts       # compactResponse, enrichHints, stripDescriptionFields
@@ -82,7 +83,7 @@ tests/
 | `NESTR_API_BASE` | API base URL (default: `https://app.nestr.io/api`) | No |
 | `NESTR_UPLOAD_DIRS` | Stdio only: extra folders `filePath` may read from (path-delimiter separated, `~` expanded). The working directory is allowed unless it is `/` or the home folder; hidden files and folders never are. | No |
 | `NESTR_OAUTH_CLIENT_ID` | OAuth client ID (for registered clients) | No |
-| `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret (for registered clients) | No |
+| `NESTR_OAUTH_CLIENT_SECRET` | OAuth client secret (for registered clients). Also signs the client details for Nestr's consent page. | No |
 | `MCP_RESOURCE_URL` | MCP resource identifier (default: `https://mcp.nestr.io/mcp`). OAuth requests whose `resource` names anything but this URL or its `/readonly` counterpart are refused with `invalid_target`, so set it to the public `/mcp` URL on any other host. | No |
 | `PORT` | HTTP server port (default: `3000`) | No (HTTP only) |
 | `TRUST_PROXY_HOPS` | Reverse proxies in front of the server (default: `1`). Sets Express `trust proxy`, so `req.ip` (the rate-limit key) is the address this many hops from the right of `X-Forwarded-For`. Must equal the real proxy count: higher lets clients spoof their IP. Non-negative integer only; anything else warns and uses `1`. | No (HTTP only) |
@@ -117,6 +118,7 @@ src/
 │   └── index.ts      # MCP Apps - interactive UI components (HTML inlined)
 ├── oauth/
 │   ├── config.ts     # OAuth configuration and metadata (RFC 9728)
+│   ├── consent.ts    # Signed client name and redirect host for Nestr's consent page
 │   ├── flow.ts       # OAuth authorization code flow with PKCE
 │   ├── params.ts     # Validation of the resource (RFC 8707) and scope parameters
 │   └── storage.ts    # Persistent storage for OAuth sessions and clients
@@ -184,6 +186,22 @@ The MCP server acts as an OAuth client with Nestr. Users see the Nestr login scr
 | `GET /oauth/callback` | Handles redirect from Nestr, exchanges code for token |
 | `GET /.well-known/oauth-protected-resource` | OAuth metadata (RFC 9728) |
 | `GET /.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
+
+### Signed details for Nestr's consent page
+
+All MCP clients sign in through this server's one Nestr OAuth client, so Nestr can't see which app is asking. `/oauth/authorize` therefore adds four parameters to the `/dialog/oauth` URL (`src/oauth/consent.ts`), signed with `NESTR_OAUTH_CLIENT_SECRET`:
+
+| Parameter | Value |
+|-----------|-------|
+| `consent_v` | `1` |
+| `consent_client_name` | The registered `client_name`, without control characters and U+2028/U+2029, trimmed, at most 100 characters |
+| `consent_redirect_host` | Host of the client's validated `redirect_uri`, lowercase, with the port unless it is the default |
+| `consent_sig` | `base64url(HMAC-SHA256(key, "v1\n" + client_id + "\n" + state + "\n" + name + "\n" + host))`, where `key = HMAC-SHA256(client_secret, "nestr-consent-v1")` |
+
+- `client_id` and `state` are our own values towards Nestr, not the MCP client's.
+- Nestr implements the same format, so any change needs a new `consent_v` on both sides. The unit tests hold the shared test vector.
+- The landing page's "Get Your Token" flow has no MCP client. It signs the name "Nestr MCP" and this server's own host, because that is where the token goes.
+- Without a client secret the parameters are left out, and Nestr's page warns that it can't confirm which app is asking. The user can still continue.
 
 ### Setup OAuth Client in Nestr
 
@@ -266,6 +284,7 @@ analytics.register(new MixpanelTracker());
 - **src/analytics/ga4.ts** - GA4 Measurement Protocol tracker implementation
 - **src/oauth/config.ts** - OAuth configuration and metadata endpoints (RFC 9728)
 - **src/oauth/flow.ts** - OAuth authorization code flow
+- **src/oauth/consent.ts** - Signs the MCP client's name and redirect host for Nestr's consent page
 - **web/index.html** - User-facing documentation at mcp.nestr.io
 
 ## MCP Tools
