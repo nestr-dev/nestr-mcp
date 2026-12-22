@@ -341,7 +341,7 @@
             <div class="tab-content" id="claude-code">
               <div class="scope-selector">
                 <label for="claude-code-scope"><strong>Scope:</strong></label>
-                <select id="claude-code-scope" onchange="updateClaudeCodeCommands()">
+                <select id="claude-code-scope">
                   <option value="user" selected>User (Recommended)</option>
                   <option value="project">Project</option>
                   <option value="local">Local</option>
@@ -401,7 +401,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block hosted oauth active">
                 <div class="token-section" id="cursor-hosted-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('cursor')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="cursor-hosted-oauth-success" style="display: none;">
@@ -409,7 +409,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -442,7 +442,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block local oauth">
                 <div class="token-section" id="cursor-local-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('cursor')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="cursor-local-oauth-success" style="display: none;">
@@ -450,7 +450,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -572,7 +572,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block hosted oauth active">
                 <div class="token-section" id="gemini-hosted-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('gemini')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="gemini-hosted-oauth-success" style="display: none;">
@@ -580,7 +580,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -613,7 +613,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block local oauth">
                 <div class="token-section" id="gemini-local-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('gemini')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="gemini-local-oauth-success" style="display: none;">
@@ -621,7 +621,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -663,14 +663,14 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                 <div class="quickstart-box">
                   <h4>One-Click Install</h4>
                   <p>Click the button below to add Nestr to VS Code:</p>
-                  <a href="#" class="btn primary" id="vscode-install-btn" onclick="installVSCodeMCP(event)">Add to VS Code</a>
+                  <a href="#" class="btn primary vscode-install" id="vscode-install-btn">Add to VS Code</a>
                   <p class="quickstart-note" style="margin-top: 0.5rem;">After installation, authenticate via the GitHub Copilot Chat panel.</p>
-                  <p class="fallback-note">Button not working? <a href="#" onclick="showManualConfig(event, 'copilot-hosted-oauth')">Show manual setup</a></p>
+                  <p class="fallback-note">Button not working? <a href="#" class="show-manual" data-fallback="copilot-hosted-oauth-fallback">Show manual setup</a></p>
                 </div>
                 <div class="manual-fallback" id="copilot-hosted-oauth-fallback" style="display: none;">
                   <p><strong>Manual setup:</strong> Edit your VS Code settings (<code>.vscode/mcp.json</code> or user settings):</p>
                   <div class="token-section" id="copilot-hosted-oauth-token">
-                    <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('copilot')">Get Your Token</a>
+                    <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                     <span class="token-hint">Login with Nestr to get your OAuth token</span>
                   </div>
                   <div class="token-success" id="copilot-hosted-oauth-success" style="display: none;">
@@ -678,7 +678,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                     <p>Copy this token into the configuration below:</p>
                     <div class="token-display">
                       <input type="text" class="token-value" readonly>
-                      <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                      <button class="btn primary token-copy">Copy</button>
                     </div>
                     <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                   </div>
@@ -699,8 +699,8 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                 <div class="quickstart-box">
                   <h4>One-Click Install</h4>
                   <p>Click the button below to add Nestr to VS Code (you'll need to add your API key after):</p>
-                  <a href="#" class="btn primary" id="vscode-install-btn-apikey" onclick="installVSCodeMCP(event)">Add to VS Code</a>
-                  <p class="fallback-note">Button not working? <a href="#" onclick="showManualConfig(event, 'copilot-hosted-apikey')">Show manual setup</a></p>
+                  <a href="#" class="btn primary vscode-install" id="vscode-install-btn-apikey">Add to VS Code</a>
+                  <p class="fallback-note">Button not working? <a href="#" class="show-manual" data-fallback="copilot-hosted-apikey-fallback">Show manual setup</a></p>
                 </div>
                 <div class="manual-fallback" id="copilot-hosted-apikey-fallback" style="display: none;">
                   <p><strong>Manual setup:</strong> Edit your VS Code settings (<code>.vscode/mcp.json</code> or user settings):</p>
@@ -719,7 +719,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block local oauth">
                 <div class="token-section" id="copilot-local-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('copilot')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="copilot-local-oauth-success" style="display: none;">
@@ -727,7 +727,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -767,7 +767,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block hosted oauth active">
                 <div class="token-section" id="openclaw-hosted-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('openclaw')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="openclaw-hosted-oauth-success" style="display: none;">
@@ -775,7 +775,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -810,7 +810,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block local oauth">
                 <div class="token-section" id="openclaw-local-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('openclaw')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="openclaw-local-oauth-success" style="display: none;">
@@ -818,7 +818,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -861,7 +861,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block hosted oauth active">
                 <div class="token-section" id="manual-hosted-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('manual')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="manual-hosted-oauth-success" style="display: none;">
@@ -869,7 +869,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -912,7 +912,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
 
               <div class="config-block local oauth">
                 <div class="token-section" id="manual-local-oauth-token">
-                  <a href="/oauth/authorize" class="btn primary token-btn" onclick="saveStateBeforeOAuth('manual')">Get Your Token</a>
+                  <a href="/oauth/authorize" class="btn primary token-btn">Get Your Token</a>
                   <span class="token-hint">Login with Nestr to get your OAuth token</span>
                 </div>
                 <div class="token-success" id="manual-local-oauth-success" style="display: none;">
@@ -920,7 +920,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
                   <p>Copy this token into the configuration below:</p>
                   <div class="token-display">
                     <input type="text" class="token-value" readonly>
-                    <button class="btn primary" onclick="copyToken(this)">Copy</button>
+                    <button class="btn primary token-copy">Copy</button>
                   </div>
                   <p class="copy-feedback" style="display: none;">Copied to clipboard!</p>
                 </div>
@@ -1215,18 +1215,17 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
     }
 
     // Tab switching (Claude Desktop / Claude Code / Cursor)
-    document.querySelectorAll('.tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        const tabId = tab.dataset.tab;
-
-        // Update active tab
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-
-        // Update active content
-        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-        document.getElementById(tabId).classList.add('active');
+    function showTab(tabId) {
+      document.querySelectorAll('.tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === tabId);
       });
+      document.querySelectorAll('.tab-content').forEach(c => {
+        c.classList.toggle('active', c.id === tabId);
+      });
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => showTab(tab.dataset.tab));
     });
 
     // Auth method selection (oauth vs apikey)
@@ -1274,56 +1273,40 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
     // Save state before OAuth redirect
     function saveStateBeforeOAuth(tab) {
       localStorage.setItem('nestr-mcp-oauth-state', JSON.stringify({
-        auth: currentAuth,
         setup: currentSetup,
-        tab: tab
+        tab
       }));
     }
 
-    // Restore state from localStorage
-    function restoreState() {
-      const saved = localStorage.getItem('nestr-mcp-oauth-state');
-      if (!saved) return null;
-
+    // Read the tab and setup saved before sign-in. Falls back to the manual tab
+    // when nothing usable was saved, so the token always has a place to go.
+    function readSavedState() {
       try {
-        const state = JSON.parse(saved);
-
-        // Restore auth selection
-        if (state.auth) {
-          currentAuth = state.auth;
-          document.querySelectorAll('.auth-option').forEach(o => {
-            o.classList.toggle('active', o.dataset.auth === state.auth);
-          });
-          document.querySelectorAll('.auth-detail').forEach(d => d.classList.remove('active'));
-          const authDetail = document.getElementById('auth-detail-' + state.auth);
-          if (authDetail) authDetail.classList.add('active');
-        }
-
-        // Restore setup selection
-        if (state.setup) {
-          currentSetup = state.setup;
-          document.querySelectorAll('.setup-option').forEach(o => {
-            o.classList.toggle('active', o.dataset.method === state.setup);
-          });
-        }
-
-        // Restore tab selection
-        if (state.tab) {
-          document.querySelectorAll('.tab').forEach(t => {
-            t.classList.toggle('active', t.dataset.tab === state.tab);
-          });
-          document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-          const tabContent = document.getElementById(state.tab);
-          if (tabContent) tabContent.classList.add('active');
-        }
-
-        // Update config blocks
-        updateConfigBlocks();
-
-        return state;
+        const { tab, setup } = JSON.parse(localStorage.getItem('nestr-mcp-oauth-state'));
+        if (document.getElementById(`${tab}-${setup}-oauth-success`)) return { tab, setup };
       } catch (e) {
-        return null;
+        // Nothing saved, or not readable
       }
+      return { tab: 'manual', setup: 'hosted' };
+    }
+
+    // Show the tab and options that hold the token
+    function showTokenLocation({ tab, setup }) {
+      currentAuth = 'oauth';
+      currentSetup = setup;
+
+      document.querySelectorAll('.auth-option').forEach(o => {
+        o.classList.toggle('active', o.dataset.auth === currentAuth);
+      });
+      document.querySelectorAll('.auth-detail').forEach(d => {
+        d.classList.toggle('active', d.id === 'auth-detail-' + currentAuth);
+      });
+      document.querySelectorAll('.setup-option').forEach(o => {
+        o.classList.toggle('active', o.dataset.method === currentSetup);
+      });
+
+      showTab(tab);
+      updateConfigBlocks();
     }
 
     // Show token inline in the current tab
@@ -1340,6 +1323,10 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
         successSection.style.display = 'block';
         const input = successSection.querySelector('.token-value');
         if (input) input.value = token;
+
+        // The VS Code token sits in the manual setup, which starts collapsed
+        const fallback = successSection.closest('.manual-fallback');
+        if (fallback) fallback.style.display = 'block';
       }
 
       // Also update all token placeholders in the active config block
@@ -1348,8 +1335,8 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
         el.classList.add('token-filled');
       });
 
-      // Scroll to setup section
-      document.getElementById('setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Scroll to the step with the token; the top of the setup section leaves it below the fold
+      document.getElementById('step-3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     // Copy token from inline display
@@ -1373,8 +1360,9 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
       if (hash.startsWith('#token=')) {
         const token = decodeURIComponent(hash.substring(7));
         if (token) {
-          // Restore previous state
-          const state = restoreState();
+          // Go back to where the visitor started the sign-in
+          const state = readSavedState();
+          showTokenLocation(state);
 
           // Clear saved state
           localStorage.removeItem('nestr-mcp-oauth-state');
@@ -1382,13 +1370,9 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
           // Clear hash from URL
           history.replaceState(null, '', window.location.pathname);
 
-          // Show token inline (default to manual/hosted if no state)
-          const tab = state?.tab || 'manual';
-          const setup = state?.setup || 'hosted';
-
           // Small delay to ensure DOM is updated
           setTimeout(() => {
-            showTokenInline(token, tab, setup);
+            showTokenInline(token, state.tab, state.setup);
           }, 100);
         }
       }
@@ -1470,13 +1454,28 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
     }
 
     // Show manual configuration fallback
-    function showManualConfig(event, id) {
+    function showManualConfig(event) {
       event.preventDefault();
-      const fallback = document.getElementById(id + '-fallback');
+      const fallback = document.getElementById(event.currentTarget.dataset.fallback);
       if (fallback) {
         fallback.style.display = 'block';
       }
     }
+
+    // Attach handlers here, not with on*= attributes: the CSP (script-src-attr 'none') blocks those
+    document.querySelectorAll('.token-btn').forEach(link => {
+      link.addEventListener('click', () => saveStateBeforeOAuth(link.closest('.tab-content').id));
+    });
+    document.querySelectorAll('.token-copy').forEach(button => {
+      button.addEventListener('click', () => copyToken(button));
+    });
+    document.querySelectorAll('.vscode-install').forEach(link => {
+      link.addEventListener('click', installVSCodeMCP);
+    });
+    document.querySelectorAll('.show-manual').forEach(link => {
+      link.addEventListener('click', showManualConfig);
+    });
+    document.getElementById('claude-code-scope').addEventListener('change', updateClaudeCodeCommands);
 
   </script>
 </body>
