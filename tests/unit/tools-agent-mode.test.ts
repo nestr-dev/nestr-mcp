@@ -124,6 +124,16 @@ describe("agent mode tools", () => {
     expect(def?.description).toMatch(/per nest|one nest/);
   });
 
+  it("nestr_set_agent_mode sends a check more often than daily to a cadence on its own task", () => {
+    // The coach skill "Planning recurring work" says the same. When the two
+    // disagree the model picks one, and a repeat rule every two hours leaves a
+    // new task behind for every check.
+    const description = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode")?.description ?? "";
+    expect(description).toMatch(/more often than daily[^.]*on that task and never on the role/);
+    expect(description).toMatch(/not to be completed/);
+    expect(description).toMatch(/daily or less often[^.]*do not use a cadence/);
+  });
+
   it("nestr_set_agent_mode sends an RRULE with its start and time zone", async () => {
     mockFetch.mockResolvedValue(mockResponse(200, {
       status: "success",
