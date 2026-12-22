@@ -26,36 +26,43 @@ function normalizeResource(value: string): string | undefined {
   }
 }
 
+/** The URLs that identify this server: the MCP endpoint and its read-only one. */
+function ourResources(): string[] {
+  const base = getOAuthConfig().resourceIdentifier.replace(/\/+$/, "");
+  return [base, `${base}/readonly`];
+}
+
 /**
  * Check a request's `resource` parameter, which may be repeated (an array).
- * Every value must identify this server, and must match `authorized`, the
- * resource stored with the authorization request, when there is one.
+ * Every value must identify this server, and must be among `authorized`, the
+ * resources stored with the authorization request, when there are any.
  *
- * Returns the resource identifier, or undefined when the client sent none:
- * older clients don't, and RFC 6749 treats an empty parameter as omitted.
+ * Returns the normalized values, or none when the client sent none: older
+ * clients don't, and RFC 6749 treats an empty parameter as omitted.
  */
 export function validateResource(
   resource: unknown,
-  authorized?: string
-): { resource?: string } | OAuthParamError {
+  authorized?: string[]
+): { resource?: string[] } | OAuthParamError {
   const values = (Array.isArray(resource) ? resource : [resource]).filter(
     (value) => value !== undefined && value !== ""
   );
   if (values.length === 0) return {};
 
-  const { resourceIdentifier } = getOAuthConfig();
-  const allowed = [resourceIdentifier, authorized ?? resourceIdentifier].map(normalizeResource);
-  const valid = values.every((value) => {
+  const ours = ourResources();
+  const known = ours.map(normalizeResource);
+  const accepted: string[] = [];
+  for (const value of values) {
     const normalized = typeof value === "string" ? normalizeResource(value) : undefined;
-    return normalized !== undefined && allowed.every((entry) => entry === normalized);
-  });
-  if (!valid) {
-    return {
-      error: "invalid_target",
-      error_description: `resource must be ${resourceIdentifier}`,
-    };
+    if (!normalized || !known.includes(normalized)) {
+      return { error: "invalid_target", error_description: `resource must be ${ours.join(" or ")}` };
+    }
+    if (authorized && !authorized.includes(normalized)) {
+      return { error: "invalid_target", error_description: "resource differs from the authorization request" };
+    }
+    accepted.push(normalized);
   }
-  return { resource: resourceIdentifier };
+  return { resource: accepted };
 }
 
 /**

@@ -41,8 +41,8 @@ export function createMockStore(): OAuthStore {
       return pending;
     },
 
-    async storePkceForCode(code, codeChallenge, codeChallengeMethod, resource) {
-      pkceCodes.set(code, { codeChallenge, codeChallengeMethod, createdAt: Date.now(), resource });
+    async storePkceForCode(code, data) {
+      pkceCodes.set(code, { ...data, createdAt: Date.now() });
     },
     async consumePkceForCode(code) {
       const data = pkceCodes.get(code);

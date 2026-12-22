@@ -250,9 +250,9 @@ class FileStore implements OAuthStore {
     saveJsonFile(PKCE_FOR_CODE_FILE, data);
   }
 
-  async storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string, resource?: string): Promise<void> {
+  async storePkceForCode(code: string, data: Omit<PkceForCodeData, "createdAt">): Promise<void> {
     const cache = this.loadPkceForCode();
-    cache.set(code, { codeChallenge, codeChallengeMethod, createdAt: Date.now(), resource });
+    cache.set(code, { ...data, createdAt: Date.now() });
     this.savePkceForCode();
   }
 

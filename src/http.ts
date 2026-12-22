@@ -721,12 +721,13 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
     if (pending.codeChallenge && pending.clientId?.startsWith("mcp-")) {
       console.log(`OAuth: Redirecting code to MCP client ${pending.clientId}`);
 
-      await getStore().storePkceForCode(
-        code as string,
-        pending.codeChallenge,
-        pending.codeChallengeMethod || "S256",
-        pending.resource
-      );
+      await getStore().storePkceForCode(code as string, {
+        clientId: pending.clientId,
+        redirectUri: pending.redirectUri,
+        codeChallenge: pending.codeChallenge,
+        codeChallengeMethod: pending.codeChallengeMethod || "S256",
+        resource: pending.resource,
+      });
 
       const clientRedirect = new URL(pending.redirectUri);
       clientRedirect.searchParams.set("code", code as string);
@@ -909,6 +910,19 @@ app.post("/oauth/device", oauthLimiter, express.urlencoded({ extended: true }), 
 });
 
 /**
+ * Client credentials from an HTTP Basic Authorization header (RFC 6749 §2.3.1).
+ * Clients registered with client_secret_basic send their client_id only here.
+ */
+function getBasicCredentials(req: Request): { clientId?: string; clientSecret?: string } {
+  const match = /^Basic\s+(\S+)$/i.exec(req.get("authorization") ?? "");
+  if (!match) return {};
+  const decoded = Buffer.from(match[1], "base64").toString("utf-8");
+  const separator = decoded.indexOf(":");
+  if (separator < 0) return {};
+  return { clientId: decoded.slice(0, separator), clientSecret: decoded.slice(separator + 1) };
+}
+
+/**
  * OAuth Token Endpoint (Proxy to Nestr with PKCE verification)
  *
  * Proxies token requests to Nestr's OAuth server.
@@ -958,13 +972,13 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         return;
       }
 
-      // For MCP clients using dynamic registration, we need to verify PKCE
-      // The pending auth contains the code_challenge we need to verify against
-      // Note: We use the 'state' from the original request which was embedded in the code flow
+      const basic = getBasicCredentials(req);
+      const requestClientId = client_id || basic.clientId;
+      const requestClientSecret = client_secret || basic.clientSecret;
 
       // If client_id is a dynamically registered client, validate credentials
-      if (client_id && client_id.startsWith("mcp-")) {
-        const client = await getStore().getClient(client_id);
+      if (requestClientId?.startsWith("mcp-")) {
+        const client = await getStore().getClient(requestClientId);
         if (!client) {
           res.status(401).json({
             error: "invalid_client",
@@ -974,7 +988,7 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         }
 
         // Validate client secret (constant-time comparison to prevent timing attacks)
-        if (client.client_secret && !constantTimeCompare(client.client_secret, client_secret || "")) {
+        if (client.client_secret && !constantTimeCompare(client.client_secret, requestClientSecret || "")) {
           res.status(401).json({
             error: "invalid_client",
             error_description: "Invalid client credentials",
@@ -983,35 +997,53 @@ app.post("/oauth/token", tokenLimiter, express.urlencoded({ extended: true }), a
         }
       }
 
-      // PKCE verification for all authorization_code grants
+      // Every code a client can redeem here got a record in /oauth/callback, and
+      // the first attempt consumes it, whatever the outcome. So a missing record
+      // means a used, expired or unknown code. It must never go upstream: Nestr
+      // doesn't check PKCE.
       const pkceData = await getStore().consumePkceForCode(code);
-      if (pkceData) {
-        // PKCE was stored for this code - verify it
-        if (!code_verifier) {
-          res.status(400).json({
-            error: "invalid_request",
-            error_description: "code_verifier is required for PKCE",
-          });
-          return;
-        }
+      if (!pkceData) {
+        console.warn(`OAuth Token: no PKCE record for the code sent by client ${requestClientId}`);
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "Authorization code is invalid, expired or already used",
+        });
+        return;
+      }
 
-        if (!verifyPKCE(code_verifier, pkceData.codeChallenge, pkceData.codeChallengeMethod)) {
-          console.warn(`PKCE verification failed for client ${client_id}`);
-          res.status(400).json({
-            error: "invalid_grant",
-            error_description: "PKCE verification failed",
-          });
-          return;
-        }
+      // redirect_uri may be absent: OAuth 2.1 dropped it from the token request
+      if (
+        requestClientId !== pkceData.clientId ||
+        (redirect_uri && redirect_uri !== pkceData.redirectUri)
+      ) {
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "client_id or redirect_uri does not match the authorization request",
+        });
+        return;
+      }
 
-        const matchedResource = validateResource(resource, pkceData.resource);
-        if ("error" in matchedResource) {
-          res.status(400).json(matchedResource);
-          return;
-        }
-      } else if (client_id?.startsWith("mcp-")) {
-        // PKCE data missing for an MCP client — code may have been retried or expired
-        console.warn(`PKCE data missing for mcp- client ${client_id} — code may have been retried`);
+      if (!code_verifier) {
+        res.status(400).json({
+          error: "invalid_request",
+          error_description: "code_verifier is required for PKCE",
+        });
+        return;
+      }
+
+      if (!verifyPKCE(code_verifier, pkceData.codeChallenge, pkceData.codeChallengeMethod)) {
+        console.warn(`PKCE verification failed for client ${requestClientId}`);
+        res.status(400).json({
+          error: "invalid_grant",
+          error_description: "PKCE verification failed",
+        });
+        return;
+      }
+
+      const matchedResource = validateResource(resource, pkceData.resource);
+      if ("error" in matchedResource) {
+        res.status(400).json(matchedResource);
+        return;
       }
 
       // Build the request to Nestr's token endpoint (without PKCE - Nestr doesn't support it)
