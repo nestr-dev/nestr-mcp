@@ -111,6 +111,9 @@ jobs:
   publish-mcp-registry:
     needs: [build-and-test, publish-npm]
     runs-on: ubuntu-latest
+    # Must stay above the 20-minute npm wait below, so a slow npm ends in that
+    # step's own error rather than a bare job timeout.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -167,6 +170,9 @@ jobs:
       # `needs: publish-npm` cannot fix this. That dependency is already declared
       # and was satisfied; the race lives inside it. The only thing that helps is
       # waiting for the artifact the registry is about to look for.
+      #
+      # The wait is 20 minutes because 5 was too short: npm usually takes 1.5 to
+      # 3 minutes, but v0.2.19 took just over 5 and failed here.
       - name: Wait for npm to serve the version
         env:
           VERSION: ${{ needs.build-and-test.outputs.version }}
@@ -175,19 +181,25 @@ jobs:
           # to come back as a value to loop on rather than a non-zero exit to
           # swallow. The scope is URL-encoded, which is the form the npm registry
           # documents for a scoped package.
-          for i in $(seq 1 30); do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' \
+          # Poll every 10s for the first 5 minutes, then every 30s to keep the
+          # log short. --max-time stops a hung request from eating the wait.
+          SECONDS=0
+          attempt=0
+          while [ "$SECONDS" -lt 1200 ]; do
+            attempt=$((attempt + 1))
+            code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
               "https://registry.npmjs.org/@nestr%2Fmcp/${VERSION}" || echo 000)
             if [ "$code" = "200" ]; then
-              echo "npm is serving @nestr/mcp@${VERSION}"
+              echo "npm is serving @nestr/mcp@${VERSION} (after ${SECONDS}s)"
               exit 0
             fi
-            echo "attempt $i: npm answered ${code}; retrying in 10s"
-            sleep 10
+            if [ "$SECONDS" -lt 300 ]; then delay=10; else delay=30; fi
+            echo "attempt ${attempt} (${SECONDS}s): npm answered ${code}; retrying in ${delay}s"
+            sleep "$delay"
           done
           # Loud rather than skipped. A soft pass here is how the last two
           # releases went unregistered without anyone noticing.
-          echo "::error::npm did not serve @nestr/mcp@${VERSION} within 5 minutes"
+          echo "::error::npm did not serve @nestr/mcp@${VERSION} within 20 minutes"
           exit 1
 
       - name: Publish to MCP Registry
