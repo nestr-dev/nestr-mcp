@@ -34,6 +34,8 @@ export interface PendingAuthWithPKCE {
   codeChallengeMethod?: string;
   createdAt: number;
   scope?: string;
+  /** Validated `resource` (RFC 8707), when the client sent one */
+  resource?: string;
   /** Identifier for the MCP client (e.g., "claude-code", "cursor") for token metadata */
   clientConsumer?: string;
   /** MCP `clientInfo.version` from the initialize handshake (e.g., "1.4.2"). */
@@ -67,6 +69,8 @@ export interface PkceForCodeData {
   codeChallenge: string;
   codeChallengeMethod: string;
   createdAt: number;
+  /** `resource` of the authorization request, when the client sent one */
+  resource?: string;
 }
 
 /**
@@ -108,7 +112,7 @@ export interface OAuthStore {
   consumePendingAuth(state: string): Promise<PendingAuthWithPKCE | undefined>;
 
   // PKCE Codes (consume-once, 5-min TTL)
-  storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string): Promise<void>;
+  storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string, resource?: string): Promise<void>;
   consumePkceForCode(code: string): Promise<PkceForCodeData | undefined>;
 
   // OAuth Sessions

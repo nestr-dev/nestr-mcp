@@ -87,6 +87,8 @@ export interface AuthorizationRequestParams {
   clientId: string;
   redirectUri: string;
   scope?: string;
+  /** Validated `resource` (RFC 8707), kept to check the token request against */
+  resource?: string;
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
@@ -176,6 +178,7 @@ export async function createAuthorizationRequest(
     codeChallengeMethod: params.codeChallengeMethod,
     createdAt: Date.now(),
     scope: params.scope,
+    resource: params.resource,
     clientConsumer: params.clientConsumer,
     clientVersion: params.clientVersion,
     gaClientId: params.gaClientId,

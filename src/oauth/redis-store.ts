@@ -163,8 +163,8 @@ export class RedisStore implements OAuthStore {
 
   // ---- PKCE Codes ----
 
-  async storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string): Promise<void> {
-    const data: PkceForCodeData = { codeChallenge, codeChallengeMethod, createdAt: Date.now() };
+  async storePkceForCode(code: string, codeChallenge: string, codeChallengeMethod: string, resource?: string): Promise<void> {
+    const data: PkceForCodeData = { codeChallenge, codeChallengeMethod, createdAt: Date.now(), resource };
     await this.redis.set(PREFIX.pkce + code, this.serialize(data), "EX", PKCE_TTL);
   }
 

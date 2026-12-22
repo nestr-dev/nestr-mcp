@@ -52,7 +52,10 @@ export function validateRedirectUri(
         isLocal(requested.hostname) &&
         registered.protocol === "http:" &&
         requested.protocol === "http:" &&
-        registered.pathname === requested.pathname
+        registered.pathname === requested.pathname &&
+        // Only the port may differ (RFC 8252 §7.3)
+        registered.search === requested.search &&
+        registered.hash === requested.hash
       ) {
         return true;
       }
