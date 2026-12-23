@@ -158,6 +158,7 @@ export function createServer(config: NestrMcpServerConfig = {}): Server {
       name: "nestr-mcp",
       version: VERSION,
       description: "Manage tasks, projects, roles, and circles for self-organizing teams. Built for Holacracy, Sociocracy, and Teal organizations practicing role-based governance and distributed authority. AI-native tool for the future of work - automate workflows and run your autonomous team with AI assistants.",
+      icons: [{ src: "https://mcp.nestr.io/logo.png", mimeType: "image/png", sizes: ["260x260"] }],
     },
     {
       capabilities: {
