@@ -486,36 +486,30 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
             </div>
 
             <div class="tab-content" id="chatgpt">
-              <p class="tip" style="margin-bottom: 16px;">Works for <strong>chatgpt.com</strong> (web), <strong>desktop app</strong>, and <strong>mobile</strong>. Apps sync across all.</p>
+              <p class="tip" style="margin-bottom: 16px;">Set this up on <strong>chatgpt.com</strong> in your web browser. You can't add a custom MCP server in the ChatGPT mobile app.</p>
               <div class="warning" style="margin-bottom: 1rem;">
-                <strong>Note:</strong> Requires Developer Mode (Pro, Team, Enterprise, Edu plans). Not available in EEA, Switzerland, or UK.
+                <strong>Note:</strong> Your ChatGPT plan and workspace settings decide whether you can add a custom MCP server. On ChatGPT Business, only admins and owners can.
               </div>
 
               <div class="config-block hosted oauth active">
                 <div class="quickstart-box">
                   <h4>Quickstart</h4>
-                  <p><strong>Step 1:</strong> In ChatGPT, go to <strong>Settings &rarr; Apps &rarr; Advanced settings</strong> and enable <strong>Developer Mode</strong></p>
-                  <p><strong>Step 2:</strong> Click <strong>Add more</strong>, then <strong>Create</strong> to add a new app:</p>
+                  <p><strong>Step 1:</strong> Open ChatGPT in your web browser and go to <a href="https://chatgpt.com/plugins" target="_blank">Plugins</a></p>
+                  <p><strong>Step 2:</strong> Click the plus button and choose <strong>Add custom MCP server</strong></p>
+                  <p><strong>Step 3:</strong> Fill in the following:</p>
                   <table class="field-table">
                     <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
                     <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
+                    <tr><td><strong>Authentication</strong></td><td>OAuth</td></tr>
                   </table>
-                  <p><strong>Step 3:</strong> Check "I trust this provider" and click <strong>Create</strong></p>
-                  <p><strong>Step 4:</strong> In each chat, click <strong>+ &rarr; More &rarr; Developer Mode</strong> and enable Nestr</p>
-                  <p class="quickstart-note">ChatGPT will prompt you to authenticate with Nestr when the app is first used.</p>
+                  <p><strong>Step 4:</strong> Read the risk warning, select <strong>I understand and want to continue</strong>, then click <strong>Create as a plugin</strong></p>
+                  <p><strong>Step 5:</strong> Install the plugin and sign in with your Nestr account when asked</p>
+                  <p style="margin-bottom: 0;"><strong>Step 6:</strong> Start a new chat, type <code>@</code> and select <strong>Nestr</strong>. Then ask "What roles do I fill?"</p>
                 </div>
               </div>
 
               <div class="config-block hosted apikey">
-                <p><strong>Step 1:</strong> In ChatGPT, go to <strong>Settings &rarr; Apps &rarr; Advanced settings</strong> and enable <strong>Developer Mode</strong></p>
-                <p><strong>Step 2:</strong> Click <strong>Add more</strong>, then <strong>Create</strong> to add a new app:</p>
-                <table class="field-table">
-                  <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
-                  <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
-                  <tr><td><strong>Authentication</strong></td><td>Add header <code>X-Nestr-API-Key: your-api-key-here</code></td></tr>
-                </table>
-                <p><strong>Step 3:</strong> Check "I trust this provider" and click <strong>Create</strong></p>
-                <p><strong>Step 4:</strong> In each chat, click <strong>+ &rarr; More &rarr; Developer Mode</strong> and enable Nestr</p>
+                <p class="warning">ChatGPT connects to Nestr with OAuth, not with an API key. Please use the <strong>OAuth</strong> authentication method for ChatGPT.</p>
               </div>
 
               <div class="config-block local oauth">
@@ -523,7 +517,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
               </div>
 
               <div class="config-block local apikey">
-                <p class="warning">ChatGPT only supports remote MCP servers. Please use the <strong>Cloud</strong> setup method for ChatGPT.</p>
+                <p class="warning">ChatGPT only supports remote MCP servers. Please use the <strong>OAuth</strong> authentication method and the <strong>Cloud</strong> setup method for ChatGPT.</p>
               </div>
             </div>
 
