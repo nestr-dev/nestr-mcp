@@ -444,7 +444,11 @@ for example — and those fields appear in \`fields\` alongside the nest's own. 
   "fieldsMetaData": {
     "circle.autoCloseGovernanceDays": {
       "type": "select",
-      "options": ["never", "1day", "2days", "3days"],
+      "options": [
+        { "id": "never", "title": "Never" },
+        { "id": "1days", "title": "1 day" },
+        { "id": "3days", "title": "3 days" }
+      ],
       "proxySource": "aBcD1234eFgH5678i",
       "proxySourceTitle": "Marketing circle"
     }
@@ -453,7 +457,7 @@ for example — and those fields appear in \`fields\` alongside the nest's own. 
 \`\`\`
 
 - The value you read is that nest's current value, not a copy: change it there and this nest reflects it.
-- You may write it through either nest. A PUT here is applied to \`proxySource\`, and authorised against
+- You may write it through either nest. A write here (\`nestr_update_nest\`) is applied to \`proxySource\`, and authorised against
   \`proxySource\` rather than this nest, so it can return 403 naming the nest the field lives on even when you
   may edit everything else here.
 - A field without \`proxySource\` belongs to the nest you fetched, as usual.
@@ -733,7 +737,11 @@ for example — and those fields appear in \`fields\` alongside the nest's own. 
   "fieldsMetaData": {
     "circle.autoCloseGovernanceDays": {
       "type": "select",
-      "options": ["never", "1day", "2days", "3days"],
+      "options": [
+        { "id": "never", "title": "Never" },
+        { "id": "1days", "title": "1 day" },
+        { "id": "3days", "title": "3 days" }
+      ],
       "proxySource": "aBcD1234eFgH5678i",
       "proxySourceTitle": "Marketing circle"
     }
@@ -742,7 +750,7 @@ for example — and those fields appear in \`fields\` alongside the nest's own. 
 \`\`\`
 
 - The value you read is that nest's current value, not a copy: change it there and this nest reflects it.
-- You may write it through either nest. A PUT here is applied to \`proxySource\`, and authorised against
+- You may write it through either nest. A write here (\`nestr_update_nest\`) is applied to \`proxySource\`, and authorised against
   \`proxySource\` rather than this nest, so it can return 403 naming the nest the field lives on even when you
   may edit everything else here.
 - A field without \`proxySource\` belongs to the nest you fetched, as usual.
