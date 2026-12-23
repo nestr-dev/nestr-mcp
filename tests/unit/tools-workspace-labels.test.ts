@@ -159,15 +159,6 @@ describe("workspace label write tools", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it("sets aside the context argument MCPcat adds, so the strict schema does not refuse it", async () => {
-      mockFetch.mockResolvedValue(mockResponse(200, envelope({ _id: "review", title: "Renamed" })));
-      const result = await call("nestr_update_label", {
-        workspaceId: "ws1", labelId: "review", title: "Renamed", context: "rename the review label",
-      });
-      expect(result.isError).toBeFalsy();
-      expect(sent().body).toEqual({ title: "Renamed" });
-    });
-
     it("refuses a label id that would step out of the label's route", async () => {
       for (const labelId of ["../../nests/abc", "a/b", "a?b", ""]) {
         const result = await call("nestr_update_label", { workspaceId: "ws1", labelId, title: "X" });

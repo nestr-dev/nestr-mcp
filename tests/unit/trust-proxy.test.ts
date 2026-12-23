@@ -14,9 +14,6 @@ vi.mock("../../src/oauth/store.js", async (importOriginal) => {
   };
 });
 vi.mock("../../src/analytics/ga4.js", () => ({}));
-vi.mock("mcpcat", () => ({
-  default: { wrap: (_server: unknown) => _server },
-}));
 
 const XFF = "1.1.1.1, 2.2.2.2, 3.3.3.3";
 

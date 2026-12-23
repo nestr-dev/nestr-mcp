@@ -107,7 +107,6 @@ export interface StoredMcpSession {
   /** MCP `clientInfo.version` from the initialize handshake (e.g., "1.4.2"). */
   mcpClientVersion?: string;
   userId?: string;
-  userName?: string;
   isApiKey: boolean;
   /** Read-only (authenticated) session — real bearer, but only READONLY_TOOL_NAMES are permitted. */
   isReadOnly?: boolean;

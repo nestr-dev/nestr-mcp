@@ -81,8 +81,11 @@ project; where one exists we lift the floor of the declaring dependency.
   discarded.
 - OAuth sessions are held in Redis when `REDIS_URL` is set, and in a file-based
   store otherwise.
-- Optional usage analytics via MCPcat are **off unless `MCPCAT_PROJECT_ID` is
-  set**. When enabled they record tool-call metadata, not workspace content.
+- Optional usage analytics via Google Analytics are **off unless
+  `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` are set**. When enabled they record
+  sign-ins, sessions and tool calls: which tool was called, whether it worked, how long it took, any error message
+  (capped at 100 characters, emails masked), the client's name, and the user and
+  workspace ids. Tool arguments and results are not sent.
 - Logs carry error messages, request paths and status codes. They are not
   intended to carry credentials or workspace records; if you find one that does,
   report it as a vulnerability.

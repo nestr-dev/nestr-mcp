@@ -16,11 +16,6 @@ vi.mock("../src/oauth/store.js", async (importOriginal) => {
 // Mock analytics to avoid side effects
 vi.mock("../src/analytics/ga4.js", () => ({}));
 
-// Stub mcpcat to prevent it from trying to connect
-vi.mock("mcpcat", () => ({
-  default: { wrap: (_server: unknown) => _server },
-}));
-
 const { app, sessions, publicSessions, sweepStaleSessions, SSE_DEAD_IDLE_TIMEOUT_MS } = await import("../src/http.js");
 const { READONLY_TOOL_NAMES } = await import("../src/tools/index.js");
 
@@ -318,7 +313,6 @@ describe("HTTP Server", () => {
         authToken: token,
         mcpClient: "claude-code",
         userId: "user-123",
-        userName: "Test User",
         isApiKey: false,
         wantsJsonOnly: false,
         hasStoredOAuthSession: false,

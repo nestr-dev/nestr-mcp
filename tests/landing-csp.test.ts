@@ -15,7 +15,6 @@ vi.mock("../src/oauth/store.js", async (importOriginal) => {
   return { ...actual, getStore: () => mockStore, initStore: vi.fn().mockResolvedValue(mockStore) };
 });
 vi.mock("../src/analytics/ga4.js", () => ({}));
-vi.mock("mcpcat", () => ({ default: { wrap: (server: unknown) => server } }));
 
 const { app, COOKIE_CONSENT_SCRIPT } = await import("../src/http.js");
 

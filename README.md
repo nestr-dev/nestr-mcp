@@ -297,13 +297,6 @@ Server-side analytics options:
 
 **Note:** Both `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` are required for GA4 tracking. If only the measurement ID is set, a warning is logged and tracking is disabled.
 
-**MCPcat (MCP-specific analytics):**
-
-| Variable | Description |
-|----------|-------------|
-| `MCPCAT_PROJECT_ID` | MCPcat project ID (from [mcpcat.io](https://mcpcat.io)) |
-| `MCPCAT_ENABLE_REPLAY` | Enable session replay (default: `false`) |
-
 ## Development
 
 ```bash
