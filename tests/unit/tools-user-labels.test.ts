@@ -283,7 +283,7 @@ describe("user label tools", () => {
 
     it("classifies writes and the audit read", () => {
       for (const name of ["nestr_add_user_label", "nestr_update_user_label_fields"]) {
-        expect(def(name).annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
+        expect(def(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
         expect(READONLY_TOOL_NAMES.has(name)).toBe(false);
       }
       expect(def("nestr_remove_user_label").annotations.destructiveHint).toBe(true);

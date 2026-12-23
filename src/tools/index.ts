@@ -2494,10 +2494,18 @@ export const schemas = {
   }),
 };
 
-// Tool annotations for MCP - hints for clients on tool behavior
-const readOnly = { annotations: { readOnlyHint: true, destructiveHint: false } };
-const mutating = { annotations: { readOnlyHint: false, destructiveHint: false } };
-const destructive = { annotations: { readOnlyHint: false, destructiveHint: true } };
+// Tool annotations for MCP: a display title plus hints for clients on tool
+// behavior. The Claude and ChatGPT directories require a title on every tool.
+// openWorldHint is true only when a call can reach beyond the Nestr workspace.
+type Hints = { openWorld?: boolean };
+const annotate = (readOnlyHint: boolean, destructiveHint: boolean) =>
+  (title: string, { openWorld = false }: Hints = {}) => ({
+    title,
+    annotations: { title, readOnlyHint, destructiveHint, openWorldHint: openWorld },
+  });
+const readOnly = annotate(true, false);
+const mutating = annotate(false, false);
+const destructive = annotate(false, true);
 
 // Tool definitions for MCP
 export const toolDefinitions = [
@@ -2514,7 +2522,7 @@ export const toolDefinitions = [
         maxImages: { type: "integer", minimum: 1, description: "Article mode. Caps the default selection (first N content images). Default 3, max 6. Ignored when imageIndexes is set." },
       },
     },
-    ...readOnly,
+    ...readOnly("Search Nestr help"),
   },
   {
     name: "nestr_diagnose",
@@ -2524,7 +2532,7 @@ export const toolDefinitions = [
       type: "object" as const,
       properties: {},
     },
-    ...readOnly,
+    ...readOnly("Diagnose connection"),
   },
   {
     name: "nestr_list_workspaces",
@@ -2539,7 +2547,7 @@ export const toolDefinitions = [
         stripDescription: { type: "boolean", description: STRIP_DESCRIPTION },
       },
     },
-    ...readOnly,
+    ...readOnly("List workspaces"),
   },
   {
     name: "nestr_get_workspace",
@@ -2552,7 +2560,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("Get workspace"),
   },
   {
     name: "nestr_create_workspace",
@@ -2592,7 +2600,7 @@ export const toolDefinitions = [
       },
       required: ["title"],
     },
-    ...mutating,
+    ...mutating("Create workspace"),
   },
   {
     name: "nestr_search",
@@ -2615,7 +2623,7 @@ export const toolDefinitions = [
     },
     // No _meta: completableListUi — search returns all types of nests (roles, circles, etc.).
     // The completable list app should only be used when results are confirmed to be completable items.
-    ...readOnly,
+    ...readOnly("Search workspace"),
   },
   {
     name: "nestr_get_nest",
@@ -2637,7 +2645,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Get item"),
   },
   {
     name: "nestr_explain_nest",
@@ -2651,7 +2659,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Explain item"),
   },
   {
     name: "nestr_get_nest_children",
@@ -2676,7 +2684,7 @@ export const toolDefinitions = [
     },
     // No _meta: completableListUi — children can be any type (roles, accountabilities, etc.).
     // The completable list app should only be used when results are confirmed to be completable items.
-    ...readOnly,
+    ...readOnly("Get child items"),
   },
   {
     name: "nestr_hints_rollup",
@@ -2691,7 +2699,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Summarize circle health hints"),
   },
   {
     name: "nestr_api_spec",
@@ -2703,7 +2711,7 @@ export const toolDefinitions = [
         path: { type: "string", description: "Return the full schema for one path, e.g. '/nests/{id}/children'." },
       },
     },
-    ...readOnly,
+    ...readOnly("Look up Nestr API spec"),
   },
   {
     name: "nestr_create_nest",
@@ -2771,7 +2779,7 @@ export const toolDefinitions = [
       },
       required: ["parentId"],
     },
-    ...mutating,
+    ...mutating("Create item"),
   },
   {
     name: "nestr_list_templates",
@@ -2787,7 +2795,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("List templates"),
   },
   {
     name: "nestr_update_nest",
@@ -2814,7 +2822,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...mutating,
+    ...mutating("Update item"),
   },
   {
     name: "nestr_delete_nest",
@@ -2826,7 +2834,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...destructive,
+    ...destructive("Delete item"),
   },
   {
     name: "nestr_add_comment",
@@ -2844,7 +2852,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "body"],
     },
-    ...mutating,
+    ...mutating("Add comment"),
   },
   {
     name: "nestr_update_comment",
@@ -2862,7 +2870,7 @@ export const toolDefinitions = [
       },
       required: ["commentId", "body"],
     },
-    ...mutating,
+    ...mutating("Update comment"),
   },
   {
     name: "nestr_delete_comment",
@@ -2874,7 +2882,7 @@ export const toolDefinitions = [
       },
       required: ["commentId"],
     },
-    ...destructive,
+    ...destructive("Delete comment"),
   },
   {
     name: "nestr_list_circles",
@@ -2890,7 +2898,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List circles"),
   },
   {
     name: "nestr_get_circle_roles",
@@ -2907,7 +2915,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "circleId"],
     },
-    ...readOnly,
+    ...readOnly("Get circle roles"),
   },
   {
     name: "nestr_get_ai_usage",
@@ -2921,7 +2929,7 @@ export const toolDefinitions = [
         circleId: { type: "string", description: "Roles of this circle and its sub-circles, with the circle total and its share of the workspace, if you may. Not together with roleId." },
       },
     },
-    ...readOnly,
+    ...readOnly("Get AI usage"),
   },
   {
     name: "nestr_get_nest_members",
@@ -2937,7 +2945,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Get circle or role members"),
   },
   {
     name: "nestr_list_user_roles",
@@ -2949,7 +2957,7 @@ export const toolDefinitions = [
         workspaceId: { type: "string", description: "Workspace ID. Required when userId is set; omit to answer across every workspace you belong to." },
       },
     },
-    ...readOnly,
+    ...readOnly("List roles a person fills"),
   },
   {
     name: "nestr_list_roles",
@@ -2966,7 +2974,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List all roles"),
   },
   // ---- Direct messages ----
   // A thread is the unit and its id is the whole address. There is no container to fetch
@@ -2984,7 +2992,7 @@ export const toolDefinitions = [
         page: { type: "number", description: "Page number, 1-based" },
       },
     },
-    ...readOnly,
+    ...readOnly("List direct messages"),
   },
   {
     name: "nestr_start_dm_thread",
@@ -2997,7 +3005,7 @@ export const toolDefinitions = [
       },
       required: ["user"],
     },
-    ...mutating,
+    ...mutating("Start direct message thread"),
   },
   // ---- Support queues ----
   // A queue is a label on threads across many DM spaces, not a space itself. It hands
@@ -3007,7 +3015,7 @@ export const toolDefinitions = [
     name: "nestr_list_queues",
     description: "List the support queues you can see: the ones you monitor, plus any you have raised a thread in. Each carries `subscribed`, which decides what nestr_list_queue_threads returns for you.",
     inputSchema: { type: "object" as const, properties: {} },
-    ...readOnly,
+    ...readOnly("List queues"),
   },
   {
     name: "nestr_list_queue_threads",
@@ -3020,7 +3028,7 @@ export const toolDefinitions = [
       },
       required: ["key"],
     },
-    ...readOnly,
+    ...readOnly("List queue threads"),
   },
   {
     name: "nestr_get_dm_thread",
@@ -3033,7 +3041,7 @@ export const toolDefinitions = [
       },
       required: ["threadId"],
     },
-    ...readOnly,
+    ...readOnly("Get direct message thread"),
   },
   {
     name: "nestr_update_dm_thread",
@@ -3048,7 +3056,7 @@ export const toolDefinitions = [
       },
       required: ["threadId"],
     },
-    ...mutating,
+    ...mutating("Update direct message thread"),
   },
   {
     name: "nestr_get_dm_posts",
@@ -3062,7 +3070,7 @@ export const toolDefinitions = [
       },
       required: ["threadId"],
     },
-    ...readOnly,
+    ...readOnly("Read direct messages"),
   },
   {
     name: "nestr_post_dm_message",
@@ -3075,7 +3083,7 @@ export const toolDefinitions = [
       },
       required: ["threadId", "body"],
     },
-    ...mutating,
+    ...mutating("Send direct message"),
   },
   {
     name: "nestr_mark_post_read",
@@ -3087,7 +3095,7 @@ export const toolDefinitions = [
       },
       required: ["postId"],
     },
-    ...mutating,
+    ...mutating("Mark posts as read"),
   },
   {
     name: "nestr_send_email",
@@ -3114,7 +3122,7 @@ export const toolDefinitions = [
       },
       required: ["to", "subject"],
     },
-    ...mutating,
+    ...destructive("Send email to members"),
   },
   {
     name: "nestr_escalate_to_support",
@@ -3127,7 +3135,7 @@ export const toolDefinitions = [
       },
       required: ["threadId", "reason"],
     },
-    ...mutating,
+    ...mutating("Ask Nestr support for a person", { openWorld: true }),
   },
   {
     name: "nestr_get_insights",
@@ -3145,7 +3153,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("Get workspace insights"),
   },
   {
     name: "nestr_get_insight",
@@ -3160,7 +3168,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "metricId"],
     },
-    ...readOnly,
+    ...readOnly("Get one insight"),
   },
   {
     name: "nestr_compare_insight_circles",
@@ -3177,7 +3185,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "metricId"],
     },
-    ...readOnly,
+    ...readOnly("Compare insight across circles"),
   },
   {
     name: "nestr_list_users",
@@ -3198,7 +3206,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List users"),
   },
   {
     name: "nestr_list_labels",
@@ -3213,7 +3221,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List labels"),
   },
   {
     name: "nestr_get_projects",
@@ -3233,7 +3241,7 @@ export const toolDefinitions = [
       required: ["workspaceId"],
     },
     _meta: completableListUi,
-    ...readOnly,
+    ...readOnly("List projects"),
   },
   {
     name: "nestr_get_comments",
@@ -3253,7 +3261,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Get comments"),
   },
   {
     name: "nestr_get_circle",
@@ -3267,7 +3275,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "circleId"],
     },
-    ...readOnly,
+    ...readOnly("Get circle"),
   },
   {
     name: "nestr_get_user",
@@ -3280,7 +3288,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId"],
     },
-    ...readOnly,
+    ...readOnly("Get user"),
   },
   {
     name: "nestr_add_workspace_user",
@@ -3305,7 +3313,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "username"],
     },
-    ...mutating,
+    ...mutating("Add workspace member", { openWorld: true }),
   },
   {
     name: "nestr_get_label",
@@ -3318,7 +3326,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "labelId"],
     },
-    ...readOnly,
+    ...readOnly("Get label"),
   },
   {
     name: "nestr_get_insight_history",
@@ -3336,7 +3344,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "metricId"],
     },
-    ...readOnly,
+    ...readOnly("Get insight history"),
   },
   {
     name: "nestr_list_series",
@@ -3348,7 +3356,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("List data series"),
   },
   {
     name: "nestr_get_series_points",
@@ -3366,7 +3374,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "series"],
     },
-    ...readOnly,
+    ...readOnly("Get data series points"),
   },
   {
     name: "nestr_add_series_points",
@@ -3392,7 +3400,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "series", "points"],
     },
-    ...mutating,
+    ...mutating("Add series points"),
   },
   {
     name: "nestr_update_series_point",
@@ -3409,7 +3417,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "series", "pointId"],
     },
-    ...mutating,
+    ...mutating("Update series point"),
   },
   {
     name: "nestr_delete_series_point",
@@ -3424,7 +3432,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "series", "pointId"],
     },
-    ...destructive,
+    ...destructive("Delete series point"),
   },
   {
     name: "nestr_get_workspace_apps",
@@ -3436,7 +3444,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("Get workspace apps"),
   },
   // Inbox tools (require OAuth token - won't work with workspace API keys)
   {
@@ -3450,7 +3458,7 @@ export const toolDefinitions = [
       },
     },
     _meta: completableListUi,
-    ...readOnly,
+    ...readOnly("List inbox"),
   },
   {
     name: "nestr_create_inbox_item",
@@ -3463,7 +3471,7 @@ export const toolDefinitions = [
       },
       required: ["title"],
     },
-    ...mutating,
+    ...mutating("Create inbox item"),
   },
   {
     name: "nestr_get_inbox_item",
@@ -3476,7 +3484,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Get inbox item"),
   },
   {
     name: "nestr_update_inbox_item",
@@ -3492,7 +3500,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...mutating,
+    ...mutating("Update inbox item"),
   },
   {
     name: "nestr_reorder_inbox",
@@ -3508,7 +3516,7 @@ export const toolDefinitions = [
       },
       required: ["nestIds"],
     },
-    ...mutating,
+    ...mutating("Reorder inbox"),
   },
   {
     name: "nestr_reorder_inbox_item",
@@ -3522,7 +3530,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "position", "relatedNestId"],
     },
-    ...mutating,
+    ...mutating("Reorder inbox item"),
   },
   // Workspace labels (workspace admin only)
   {
@@ -3543,7 +3551,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "title"],
     },
-    ...mutating,
+    ...mutating("Create label"),
   },
   {
     name: "nestr_update_label",
@@ -3564,7 +3572,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "labelId"],
     },
-    ...mutating,
+    ...mutating("Update label"),
   },
   {
     name: "nestr_add_user_label",
@@ -3579,7 +3587,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId", "labelId"],
     },
-    ...mutating,
+    ...mutating("Add user label"),
   },
   {
     name: "nestr_update_user_label_fields",
@@ -3594,7 +3602,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId", "labelId", "fields"],
     },
-    ...mutating,
+    ...mutating("Update user label fields"),
   },
   {
     name: "nestr_remove_user_label",
@@ -3608,7 +3616,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId", "labelId"],
     },
-    ...destructive,
+    ...destructive("Remove user label"),
   },
   {
     name: "nestr_get_label_activity",
@@ -3623,7 +3631,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "labelId"],
     },
-    ...readOnly,
+    ...readOnly("Get label activity"),
   },
   {
     name: "nestr_delete_label",
@@ -3637,7 +3645,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "labelId", "confirm"],
     },
-    ...destructive,
+    ...destructive("Delete label"),
   },
   // Personal labels (require OAuth token - user's own labels, not workspace labels)
   {
@@ -3647,7 +3655,7 @@ export const toolDefinitions = [
       type: "object" as const,
       properties: {},
     },
-    ...readOnly,
+    ...readOnly("List personal labels"),
   },
   {
     name: "nestr_create_personal_label",
@@ -3662,7 +3670,7 @@ export const toolDefinitions = [
       },
       required: ["title"],
     },
-    ...mutating,
+    ...mutating("Create personal label"),
   },
   {
     name: "nestr_update_personal_label",
@@ -3677,7 +3685,7 @@ export const toolDefinitions = [
       },
       required: ["labelId"],
     },
-    ...mutating,
+    ...mutating("Update personal label"),
   },
   // Reorder tools
   {
@@ -3692,7 +3700,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "position", "relatedNestId"],
     },
-    ...mutating,
+    ...mutating("Reorder item"),
   },
   {
     name: "nestr_bulk_reorder",
@@ -3709,7 +3717,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "nestIds"],
     },
-    ...mutating,
+    ...mutating("Reorder several items"),
   },
   {
     name: "nestr_set_recurrence",
@@ -3725,7 +3733,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "rrule"],
     },
-    ...mutating,
+    ...mutating("Set recurrence"),
   },
   {
     name: "nestr_list_occurrences",
@@ -3747,7 +3755,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("List occurrences"),
   },
   {
     name: "nestr_skip_occurrence",
@@ -3768,7 +3776,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "instant"],
     },
-    ...destructive,
+    ...destructive("Skip occurrence"),
   },
   {
     name: "nestr_update_occurrence",
@@ -3785,7 +3793,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "instant"],
     },
-    ...mutating,
+    ...mutating("Update occurrence"),
   },
   {
     name: "nestr_delete_series",
@@ -3797,7 +3805,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...destructive,
+    ...destructive("Delete recurring series"),
   },
   // Daily plan (requires OAuth token)
   {
@@ -3810,7 +3818,7 @@ export const toolDefinitions = [
       },
     },
     _meta: completableListUi,
-    ...readOnly,
+    ...readOnly("Get daily plan"),
   },
   // Waiting and Due lists (require OAuth token)
   {
@@ -3821,7 +3829,7 @@ export const toolDefinitions = [
       properties: {},
     },
     _meta: completableListUi,
-    ...readOnly,
+    ...readOnly("Get waiting list"),
   },
   {
     name: "nestr_get_due_list",
@@ -3830,7 +3838,7 @@ export const toolDefinitions = [
       type: "object" as const,
       properties: {},
     },
-    ...readOnly,
+    ...readOnly("Get due list"),
   },
   // Scheduled changes: a label goes on or comes off a nest on a chosen day or at a chosen time. Snoozing is one of these.
   {
@@ -3845,7 +3853,7 @@ export const toolDefinitions = [
         before: { type: "string", description: "Only changes before this ISO day (YYYY-MM-DD) or date-time, which is the user's local time without an offset" },
       },
     },
-    ...readOnly,
+    ...readOnly("List scheduled changes"),
   },
   {
     name: "nestr_schedule_change",
@@ -3861,7 +3869,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "op", "label", "at"],
     },
-    ...mutating,
+    ...mutating("Schedule change"),
   },
   {
     name: "nestr_update_scheduled_change",
@@ -3874,7 +3882,7 @@ export const toolDefinitions = [
       },
       required: ["changeId", "at"],
     },
-    ...mutating,
+    ...mutating("Update scheduled change"),
   },
   {
     name: "nestr_apply_scheduled_change",
@@ -3886,7 +3894,7 @@ export const toolDefinitions = [
       },
       required: ["changeId"],
     },
-    ...mutating,
+    ...mutating("Apply scheduled change"),
   },
   {
     name: "nestr_cancel_scheduled_change",
@@ -3898,7 +3906,7 @@ export const toolDefinitions = [
       },
       required: ["changeId"],
     },
-    ...destructive,
+    ...destructive("Cancel scheduled change"),
   },
   // Current user's cross-workspace activity (requires OAuth token)
   {
@@ -3911,7 +3919,7 @@ export const toolDefinitions = [
         withUser: { type: "string", description: "Scope DM considerations to the conversation with this user id. Agent internal considerations from direct-message runs are redacted to an anonymous marker unless you name that conversation's counterpart here." },
       },
     },
-    ...readOnly,
+    ...readOnly("Get my activity"),
   },
   // Another user's cross-workspace activity (requires OAuth token)
   {
@@ -3925,7 +3933,7 @@ export const toolDefinitions = [
       },
       required: ["userId"],
     },
-    ...readOnly,
+    ...readOnly("Get user activity"),
   },
   // A nest's activity feed (the Activity tab over the API)
   {
@@ -3946,7 +3954,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("Get item activity"),
   },
   // Label management
   {
@@ -3960,7 +3968,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "labelId"],
     },
-    ...mutating,
+    ...mutating("Add label"),
   },
   {
     name: "nestr_remove_label",
@@ -3973,7 +3981,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "labelId"],
     },
-    ...mutating,
+    ...mutating("Remove label"),
   },
   {
     name: "nestr_add_to_daily_plan",
@@ -3989,7 +3997,7 @@ export const toolDefinitions = [
       },
       required: ["nestIds"],
     },
-    ...mutating,
+    ...mutating("Add to daily plan"),
   },
   {
     name: "nestr_remove_from_daily_plan",
@@ -4005,7 +4013,7 @@ export const toolDefinitions = [
       },
       required: ["nestIds"],
     },
-    ...mutating,
+    ...mutating("Remove from daily plan"),
   },
   {
     name: "nestr_reorder_daily_plan",
@@ -4021,7 +4029,7 @@ export const toolDefinitions = [
       },
       required: ["nestIds"],
     },
-    ...mutating,
+    ...mutating("Reorder daily plan"),
   },
   {
     name: "nestr_reorder_daily_plan_item",
@@ -4035,7 +4043,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "position", "relatedNestId"],
     },
-    ...mutating,
+    ...mutating("Reorder daily plan item"),
   },
   // Current user identity and workspace context — primary entry point
   {
@@ -4047,7 +4055,7 @@ export const toolDefinitions = [
         fullWorkspaces: { type: "boolean", description: "Set true to include full workspace details. Recommended on first call." },
       },
     },
-    ...readOnly,
+    ...readOnly("Get my profile and workspaces"),
   },
   // User tension tools (requires OAuth token)
   {
@@ -4059,7 +4067,7 @@ export const toolDefinitions = [
         context: { type: "string", description: "Optional context filter (e.g., workspace ID or circle ID)" },
       },
     },
-    ...readOnly,
+    ...readOnly("List my tensions"),
   },
   {
     name: "nestr_list_tensions_awaiting_consent",
@@ -4070,7 +4078,7 @@ export const toolDefinitions = [
         context: { type: "string", description: "Optional context filter (e.g., workspace ID or circle ID)" },
       },
     },
-    ...readOnly,
+    ...readOnly("List tensions awaiting consent"),
   },
   // Notification tools (requires OAuth token)
   {
@@ -4086,7 +4094,7 @@ export const toolDefinitions = [
         group: { type: "string", description: "Filter by group (mentions, replies, direct_message, reactions, updates, governance)" },
       },
     },
-    ...readOnly,
+    ...readOnly("List notifications"),
   },
   {
     name: "nestr_mark_notifications_read",
@@ -4095,7 +4103,7 @@ export const toolDefinitions = [
       type: "object" as const,
       properties: {},
     },
-    ...mutating,
+    ...mutating("Mark notifications as read"),
   },
   // Tension tools
   {
@@ -4112,7 +4120,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "title"],
     },
-    ...mutating,
+    ...mutating("Create tension"),
   },
   {
     name: "nestr_get_tension",
@@ -4125,7 +4133,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...readOnly,
+    ...readOnly("Get tension"),
   },
   {
     name: "nestr_list_tensions",
@@ -4141,7 +4149,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("List tensions"),
   },
   {
     name: "nestr_update_tension",
@@ -4158,7 +4166,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...mutating,
+    ...mutating("Update tension"),
   },
   {
     name: "nestr_delete_tension",
@@ -4171,7 +4179,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...destructive,
+    ...destructive("Delete tension"),
   },
   {
     name: "nestr_get_tension_parts",
@@ -4184,7 +4192,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...readOnly,
+    ...readOnly("Get tension parts"),
   },
   {
     name: "nestr_add_tension_part",
@@ -4212,7 +4220,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...mutating,
+    ...mutating("Add tension part"),
   },
   {
     name: "nestr_modify_tension_part",
@@ -4237,7 +4245,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId"],
     },
-    ...mutating,
+    ...mutating("Modify tension part"),
   },
   {
     name: "nestr_remove_tension_part",
@@ -4251,7 +4259,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId"],
     },
-    ...destructive,
+    ...destructive("Remove tension part"),
   },
   {
     name: "nestr_get_tension_part_children",
@@ -4265,7 +4273,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId"],
     },
-    ...readOnly,
+    ...readOnly("List accountabilities and domains in proposal"),
   },
   {
     name: "nestr_create_tension_part_child",
@@ -4281,6 +4289,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId", "title", "labels"],
     },
+    ...mutating("Add accountability or domain to proposal"),
   },
   {
     name: "nestr_update_tension_part_child",
@@ -4296,6 +4305,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId", "childId", "title"],
     },
+    ...mutating("Rename accountability or domain in proposal"),
   },
   {
     name: "nestr_delete_tension_part_child",
@@ -4310,6 +4320,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId", "childId"],
     },
+    ...destructive("Remove accountability or domain from proposal"),
   },
   {
     name: "nestr_get_tension_changes",
@@ -4323,7 +4334,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "partId"],
     },
-    ...readOnly,
+    ...readOnly("Get tension changes"),
   },
   {
     name: "nestr_get_tension_status",
@@ -4336,7 +4347,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId"],
     },
-    ...readOnly,
+    ...readOnly("Get tension status"),
   },
   {
     name: "nestr_update_tension_status",
@@ -4350,7 +4361,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "status"],
     },
-    ...mutating,
+    ...mutating("Update tension status"),
   },
   {
     name: "nestr_vote_on_tension",
@@ -4364,7 +4375,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "tensionId", "decision"],
     },
-    ...mutating,
+    ...mutating("Vote on tension"),
   },
   // Graph link tools
   {
@@ -4381,7 +4392,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "relation"],
     },
-    ...readOnly,
+    ...readOnly("Get linked items"),
   },
   {
     name: "nestr_add_graph_link",
@@ -4395,7 +4406,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "relation", "targetId"],
     },
-    ...mutating,
+    ...mutating("Link items"),
   },
   {
     name: "nestr_remove_graph_link",
@@ -4409,7 +4420,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "relation", "targetId"],
     },
-    ...destructive,
+    ...destructive("Remove link between items"),
   },
   {
     name: "nestr_list_connectors",
@@ -4421,7 +4432,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List connectors"),
   },
   {
     name: "nestr_list_connector_templates",
@@ -4433,7 +4444,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId"],
     },
-    ...readOnly,
+    ...readOnly("List connector templates"),
   },
   {
     name: "nestr_register_connector",
@@ -4478,7 +4489,7 @@ export const toolDefinitions = [
       // unreachable from a client that reads the schema.
       required: ["workspaceId"],
     },
-    ...mutating,
+    ...mutating("Register connector"),
   },
   {
     name: "nestr_create_agent",
@@ -4506,7 +4517,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "name"],
     },
-    ...mutating,
+    ...mutating("Create agent"),
   },
   {
     name: "nestr_update_agent",
@@ -4534,7 +4545,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId"],
     },
-    ...mutating,
+    ...mutating("Update agent"),
   },
   {
     name: "nestr_bind_connector",
@@ -4556,7 +4567,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectorId", "ownerType", "ownerId"],
     },
-    ...mutating,
+    ...mutating("Give access to connector"),
   },
   {
     name: "nestr_update_connector",
@@ -4576,7 +4587,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectorId"],
     },
-    ...mutating,
+    ...mutating("Update connector"),
   },
   {
     name: "nestr_remove_connector",
@@ -4589,11 +4600,11 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectorId"],
     },
-    ...destructive,
+    ...destructive("Remove connector"),
   },
   {
     name: "nestr_list_connections",
-    ...readOnly,
+    ...readOnly("List connections"),
     description: "List who has access to what in this workspace: each binding's connector, its owner (a role's connector, a person, an agent, or the whole workspace), and who holds a credential on it. Shows when an agent is using a person's account, and never returns a secret. Use it to check whether access already exists before giving more, and to find the connectionId for nestr_get_connect_link. A row with pendingInstructionApprovals is held back on scheduled runs until a person in its audience approves the role's latest instructions; its instructionApprovalNote says who can release it and how.",
     inputSchema: {
       type: "object" as const,
@@ -4615,7 +4626,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectionId"],
     },
-    ...destructive,
+    ...destructive("Remove connection"),
   },
   {
     name: "nestr_get_connect_link",
@@ -4628,7 +4639,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectionId"],
     },
-    ...mutating,
+    ...mutating("Get account connection link"),
   },
   {
     name: "nestr_revoke_connection_credential",
@@ -4641,11 +4652,11 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectionId"],
     },
-    ...destructive,
+    ...destructive("Revoke connection credential"),
   },
   {
     name: "nestr_get_agent_connectors",
-    ...readOnly,
+    ...readOnly("Get agent connector access"),
     description: "What an agent can and cannot use, and why. Groups each connector by where the grant comes from (its own binding, the workspace, or a role it fills) and, when unavailable, names the reason: no credential yet, the connector is disabled, it has no usable tools, or it no longer allows this kind of access. Reach for this when an agent seems to be missing something it should have.",
     inputSchema: {
       type: "object" as const,
@@ -4669,7 +4680,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "agentUserId", "nestId"],
     },
-    ...mutating,
+    ...mutating("Run agent", { openWorld: true }),
   },
   {
     name: "nestr_get_agent_mode",
@@ -4682,7 +4693,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "agentUserId"],
     },
-    ...readOnly,
+    ...readOnly("Get agent mode"),
   },
   {
     name: "nestr_set_agent_mode",
@@ -4717,7 +4728,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "agentUserId"],
     },
-    ...mutating,
+    ...mutating("Set agent mode"),
   },
   {
     name: "nestr_workspace_docs",
@@ -4731,7 +4742,7 @@ export const toolDefinitions = [
         offset: { type: "number", description: "With fileId, continue from a previous nextOffset, or from a search hit's offset." },
       },
     },
-    ...readOnly,
+    ...readOnly("Read workspace documents"),
   },
   {
     name: "nestr_get_nest_files",
@@ -4743,7 +4754,7 @@ export const toolDefinitions = [
       },
       required: ["nestId"],
     },
-    ...readOnly,
+    ...readOnly("List attached files"),
   },
   {
     name: "nestr_read_file",
@@ -4756,7 +4767,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "fileId"],
     },
-    ...readOnly,
+    ...readOnly("Read file"),
   },
   {
     name: "nestr_upload_file",
@@ -4773,7 +4784,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "name", "contentType"],
     },
-    ...mutating,
+    ...mutating("Upload file"),
   },
   {
     name: "nestr_get_upload_url",
@@ -4788,7 +4799,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "name", "contentType"],
     },
-    ...mutating,
+    ...mutating("Get file upload URL"),
   },
   {
     name: "nestr_delete_file",
@@ -4801,7 +4812,7 @@ export const toolDefinitions = [
       },
       required: ["nestId", "fileId"],
     },
-    ...destructive,
+    ...destructive("Delete file"),
   },
 ];
 
