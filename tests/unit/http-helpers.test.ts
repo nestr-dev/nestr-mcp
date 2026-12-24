@@ -6,9 +6,6 @@ vi.mock("../../src/oauth/store.js", () => ({
   initStore: vi.fn(),
 }));
 vi.mock("../../src/analytics/ga4.js", () => ({}));
-vi.mock("mcpcat", () => ({
-  default: { wrap: (_server: unknown) => _server },
-}));
 
 const { getAuthToken, escapeHtml, isValidGtmId } = await import("../../src/http.js");
 

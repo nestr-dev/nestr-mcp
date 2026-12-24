@@ -13,9 +13,6 @@ vi.mock("../src/oauth/store.js", async (importOriginal) => {
   };
 });
 vi.mock("../src/analytics/ga4.js", () => ({}));
-vi.mock("mcpcat", () => ({
-  default: { wrap: (_server: unknown) => _server },
-}));
 
 // Read on every request, so set it before the first one.
 vi.stubEnv("MCP_RESOURCE_URL", "https://mcp.example.com/mcp");

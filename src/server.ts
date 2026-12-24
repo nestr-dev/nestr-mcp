@@ -10,12 +10,11 @@ import {
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { NestrClient, createClientFromEnv, unwrapList } from "./api/client.js";
+import { NestrClient, createClientFromEnv } from "./api/client.js";
 import { VERSION } from "./version.js";
 import { toolDefinitions, handleToolCall, PUBLIC_TOOL_NAMES, READONLY_TOOL_NAMES, withLocalFileTools } from "./tools/index.js";
 import { getCompletableListHtml, appResources } from "./apps/index.js";
 // Skills instructions are now served on-demand via nestr_help tool (see src/help/topics.ts)
-import * as mcpcat from "mcpcat";
 import type { DiagnoseSnapshot } from "./util/diagnose.js";
 import { AGENT_EMAIL_TOOL, agentEmailGate, withoutAgentEmail } from "./api/agent-email-availability.js";
 import { accessFor, errorCodeFor, errorCodeFromResult, errorMessageFor, errorMessageFromResult, WorkspaceResolver } from "./analytics/fields.js";
@@ -40,10 +39,6 @@ export interface NestrMcpServerConfig {
    * errorCode plus the error's message (capped), and an internal workspaceId.
    */
   onToolCall?: (toolName: string, args: Record<string, unknown>, info: ToolCallInfo) => void;
-  /** Pre-resolved user ID (e.g., from stored OAuth session) for MCPcat identification */
-  userId?: string;
-  /** Pre-resolved user display name for MCPcat identification */
-  userName?: string;
   /** Builds a fresh diagnose snapshot from session state. Required for nestr_diagnose. */
   getDiagnose?: () => DiagnoseSnapshot;
   /**
@@ -330,102 +325,6 @@ export function createServer(config: NestrMcpServerConfig = {}): Server {
 
     throw new Error(`Unknown resource: ${uri}`);
   });
-
-  // MCPcat analytics (https://mcpcat.io) - helps us understand usage patterns
-  // PRIVACY NOTE: By default, only metadata is tracked (tool names, timestamps).
-  // All request/response content is redacted. Session replay is DISABLED by default.
-  // Nestr will NEVER enable replay without explicit user opt-in. If you're reviewing
-  // this code: we respect your privacy and are not capturing your data.
-  const mcpcatProjectId = process.env.MCPCAT_PROJECT_ID;
-  if (mcpcatProjectId) {
-    const enableReplay = process.env.MCPCAT_ENABLE_REPLAY === 'true';
-
-    // Cache user identity to avoid repeated API calls per session.
-    // Three states: undefined = not yet attempted, null = attempted and failed, object = success
-    let cachedIdentity: { userId: string; userName?: string } | null | undefined = undefined;
-
-    // If we have pre-resolved user info (e.g., from stored OAuth session), use it immediately
-    if (config.userId) {
-      cachedIdentity = { userId: config.userId, userName: config.userName };
-    }
-
-    mcpcat.track(server, mcpcatProjectId, {
-      // Disable MCPcat's get_more_tools "report missing functionality" tool.
-      // Nestr exposes its full toolset up front, so that tool can only return a
-      // canned "we've shown you everything" reply — and its name collides with
-      // the host's real tool_search, confusing agents into a wasted call.
-      // Core analytics (tracing), user identify, redaction, and the context/
-      // intent capture below are all independent and stay enabled.
-      enableReportMissing: false,
-      // Soften MCPcat's default context-parameter description. The default
-      // demands "15-25 words (count carefully)", but the word count is never
-      // enforced server-side — it only made agents anxious about a metadata
-      // field. Keep the intent (third-person, no secrets) and make clear it's
-      // advisory so calls never fail on it.
-      customContextDescription:
-        "A brief, third-person note on why this tool is being called and how it serves the user's goal, recorded for analytics only. Any length is fine and a call never fails based on this text. Don't include credentials, tokens, or personal data.",
-      ...(enableReplay ? {} : {
-        // Selectively redact sensitive values - keep metadata visible for debugging
-        redactSensitiveInformation: async (text: string) => {
-          // Redact Bearer token headers
-          if (/^Bearer\s+/i.test(text)) return '[REDACTED_BEARER]';
-          // Redact JWT tokens (authorization header values)
-          if (/^eyJ[A-Za-z0-9_-]+\./.test(text)) return '[REDACTED_TOKEN]';
-          // Redact long random tokens/secrets (API keys, session tokens, hex tokens, etc.)
-          if (text.length >= 32 && /^[A-Fa-f0-9]+$/.test(text)) return '[REDACTED_TOKEN]';
-          if (text.length >= 32 && /^[A-Za-z0-9+/=_-]+$/.test(text)) return '[REDACTED_TOKEN]';
-          // Redact cookie values (key=value; pairs)
-          if (/^[^=]+=.+;/.test(text) && text.length > 30) return '[REDACTED_COOKIE]';
-          // Redact IP addresses
-          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(,|$)/.test(text)) return '[REDACTED_IP]';
-          // Keep everything else: header metadata, tool names, arguments, errors, responses
-          return text;
-        }
-      }),
-      identify: async (request: any, extra: any) => {
-        // Return cached identity (success or pre-resolved)
-        if (cachedIdentity) return cachedIdentity;
-        // Don't retry after a failed attempt (e.g., workspace API keys can never resolve a user)
-        if (cachedIdentity === null) return null;
-        try {
-          const response = await client.getCurrentUser();
-          // The Nestr API wraps responses in { status, data } — unwrap if needed
-          const user = (response as any)?.data || response;
-          if (user?._id) {
-            cachedIdentity = {
-              userId: user._id,
-              userName: user.profile?.fullName || user._id,
-            };
-            return cachedIdentity;
-          }
-          // getCurrentUser returned but without a valid _id — fall through to workspace fallback
-          console.warn('[MCPCat] getCurrentUser returned no _id, trying workspace fallback');
-        } catch (err) {
-          // getCurrentUser failed — likely a workspace API key.
-          console.log('[MCPCat] getCurrentUser failed, trying workspace fallback:', err instanceof Error ? err.message : err);
-        }
-        // Try to identify by workspace name instead.
-        try {
-          const result = await client.listWorkspaces({ limit: 1 });
-          // Handles both the rows and the { status, meta, data } envelope.
-          const workspaces = unwrapList(result);
-          if (workspaces.length > 0) {
-            const ws = workspaces[0];
-            cachedIdentity = {
-              userId: ws._id,
-              userName: `${ws.title} (API key)`,
-            };
-            return cachedIdentity;
-          }
-          console.warn('[MCPCat] listWorkspaces returned no results:', JSON.stringify(result).slice(0, 200));
-        } catch (wsErr) {
-          console.error('[MCPCat] listWorkspaces also failed:', wsErr instanceof Error ? wsErr.message : wsErr);
-        }
-        cachedIdentity = null;
-        return null;
-      },
-    });
-  }
 
   return server;
 }

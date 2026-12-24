@@ -1300,7 +1300,6 @@ export interface SessionData {
   wantsJsonOnly: boolean; // Whether the client preferred JSON over SSE at init
   hasStoredOAuthSession: boolean; // Whether the server holds a refreshable OAuth session for this token
   userId?: string; // Resolved user ID (or workspace ID for API keys)
-  userName?: string; // Resolved display name
   analytics?: AnalyticsContext; // GA4 analytics context
   toolCallCount?: number; // Count of tool calls for session end tracking
   sessionStartTime?: number; // Session start time for duration tracking
@@ -1441,21 +1440,21 @@ async function dropSessionOnTokenSwap(
  * TTL: 10 minutes — long enough to survive reconnection storms, short enough to
  * pick up token changes (e.g., after OAuth refresh).
  */
-const identityCache = new Map<string, { userId: string; userName?: string; expiresAt: number }>();
+const identityCache = new Map<string, { userId: string; expiresAt: number }>();
 const IDENTITY_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
-function getCachedIdentity(token: string): { userId: string; userName?: string } | undefined {
+function getCachedUserId(token: string): string | undefined {
   const entry = identityCache.get(token);
   if (!entry) return undefined;
   if (Date.now() > entry.expiresAt) {
     identityCache.delete(token);
     return undefined;
   }
-  return { userId: entry.userId, userName: entry.userName };
+  return entry.userId;
 }
 
-function cacheIdentity(token: string, userId: string, userName?: string) {
-  identityCache.set(token, { userId, userName, expiresAt: Date.now() + IDENTITY_CACHE_TTL_MS });
+function cacheIdentity(token: string, userId: string) {
+  identityCache.set(token, { userId, expiresAt: Date.now() + IDENTITY_CACHE_TTL_MS });
 }
 
 /**
@@ -1479,7 +1478,6 @@ function buildMcpSession(opts: {
   /** MCP `clientInfo.version` from the initialize handshake. Forwarded to OAuth + diagnose. */
   mcpClientVersion?: string;
   userId?: string;
-  userName?: string;
   wantsJsonOnly: boolean;
   hasStoredOAuthSession: boolean;
   analyticsCtx?: AnalyticsContext;
@@ -1533,8 +1531,6 @@ function buildMcpSession(opts: {
     client,
     isPublic: opts.isPublic,
     isReadOnly: opts.isReadOnly,
-    userId: opts.userId,
-    userName: opts.userName,
     onToolCall: (toolName, _args, info) => {
       try {
         if (sessionRef?.analytics) {
@@ -1587,7 +1583,6 @@ function buildMcpSession(opts: {
         wantsJsonOnly: opts.wantsJsonOnly,
         hasStoredOAuthSession: opts.hasStoredOAuthSession,
         userId: opts.userId,
-        userName: opts.userName,
         analytics: opts.analyticsCtx,
         toolCallCount: 0,
         sessionStartTime,
@@ -1608,7 +1603,6 @@ function buildMcpSession(opts: {
         mcpClient: opts.mcpClient,
         mcpClientVersion: opts.mcpClientVersion,
         userId: opts.userId,
-        userName: opts.userName,
         isApiKey: opts.isApiKey,
         isReadOnly: opts.isReadOnly,
         wantsJsonOnly: opts.wantsJsonOnly,
@@ -1677,7 +1671,6 @@ function buildMcpSession(opts: {
       wantsJsonOnly: opts.wantsJsonOnly,
       hasStoredOAuthSession: opts.hasStoredOAuthSession,
       userId: opts.userId,
-      userName: opts.userName,
       analytics: opts.analyticsCtx,
       toolCallCount: 0,
       sessionStartTime,
@@ -1705,7 +1698,6 @@ function buildMcpSession(opts: {
     wantsJsonOnly: opts.wantsJsonOnly,
     hasStoredOAuthSession: opts.hasStoredOAuthSession,
     userId: opts.userId,
-    userName: opts.userName,
     analytics: opts.analyticsCtx,
     lastActivityAt: Date.now(),
   } as SessionData;
@@ -1753,7 +1745,6 @@ async function rehydrateSession(sessionId: string, authToken: string): Promise<S
     mcpClient: stored.mcpClient,
     mcpClientVersion: stored.mcpClientVersion,
     userId: stored.userId,
-    userName: stored.userName,
     wantsJsonOnly: stored.wantsJsonOnly,
     hasStoredOAuthSession: stored.hasStoredOAuthSession,
     analyticsCtx,
@@ -1993,7 +1984,7 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
   const isApiKey = !!req.headers["x-nestr-api-key"];
 
   // Strip sensitive headers so they don't leak into MCP SDK's extra.requestInfo
-  // (which MCPCat and other middleware can capture)
+  // (which middleware can capture)
   delete req.headers.authorization;
   delete req.headers["x-nestr-api-key"];
   delete req.headers.cookie;
@@ -2204,15 +2195,13 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
     }
 
     let userId: string | undefined;
-    let userName: string | undefined;
 
     // Check cross-session identity cache first (survives cursor-vscode reconnections)
-    const cached = getCachedIdentity(authToken);
-    if (cached) {
-      userId = cached.userId;
-      userName = cached.userName;
+    const cachedUserId = getCachedUserId(authToken);
+    if (cachedUserId) {
+      userId = cachedUserId;
     } else if (isApiKey) {
-      // For API keys, resolve identity by fetching the workspace name.
+      // For API keys, resolve identity by fetching the workspace.
       // API keys can't call /users/me, so we identify by workspace instead.
       try {
         const tempClient = new NestrClient({ apiKey: authToken });
@@ -2221,8 +2210,7 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
         if (workspaces.length > 0) {
           const ws = workspaces[0];
           userId = ws._id;
-          userName = `${ws.title} (API key)`;
-          cacheIdentity(authToken, ws._id, userName);
+          cacheIdentity(authToken, ws._id);
         }
       } catch (e) {
         console.log('[Identity] API key workspace lookup failed:', e instanceof Error ? e.message : e);
@@ -2245,12 +2233,11 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
           const user = (currentUser as any)?.data || currentUser;
           if (user?._id) {
             userId = user._id;
-            userName = user.profile?.fullName || user._id;
-            cacheIdentity(authToken, user._id, userName);
+            cacheIdentity(authToken, user._id);
           }
         } catch {
           // getCurrentUser failed — likely a workspace API key sent as Bearer token.
-          // Fall back to workspace name, same as the API key path.
+          // Fall back to the workspace, same as the API key path.
           try {
             const tempClient = new NestrClient({ apiKey: authToken, baseUrl: process.env.NESTR_API_BASE });
             const result = await tempClient.listWorkspaces({ limit: 1 });
@@ -2258,8 +2245,7 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
             if (workspaces.length > 0) {
               const ws = workspaces[0];
               userId = ws._id;
-              userName = `${ws.title} (Bearer key)`;
-              cacheIdentity(authToken, ws._id, userName);
+              cacheIdentity(authToken, ws._id);
             }
           } catch (wsErr) {
             console.log('[Identity] Bearer token identity resolution failed:', wsErr instanceof Error ? wsErr.message : wsErr);
@@ -2299,7 +2285,6 @@ async function handleMcpPost(req: Request, res: Response, routeOpts: { isReadOnl
       mcpClient: mcpClientName,
       mcpClientVersion,
       userId,
-      userName,
       wantsJsonOnly,
       hasStoredOAuthSession: hasStoredSession,
       analyticsCtx,
@@ -2349,7 +2334,7 @@ async function handlePublicMcpPost(req: Request, res: Response): Promise<void> {
 
   // Hard requirement: never read or honour credentials on the public surface.
   // Strip them before anything else so they can't leak into the MCP SDK's
-  // requestInfo / MCPCat or be picked up by any downstream code.
+  // requestInfo or be picked up by any downstream code.
   delete req.headers.authorization;
   delete req.headers["x-nestr-api-key"];
   delete req.headers.cookie;
