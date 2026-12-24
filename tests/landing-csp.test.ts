@@ -49,6 +49,18 @@ describe("landing page CSP", () => {
   });
 });
 
+describe("logo for MCP clients", () => {
+  it("can be shown on other sites, unlike the other files", async () => {
+    const logo = await request(app).get("/logo.png");
+    expect(logo.status).toBe(200);
+    expect(logo.headers["content-type"]).toBe("image/png");
+    expect(logo.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+
+    const other = await request(app).get("/favicon.png");
+    expect(other.headers["cross-origin-resource-policy"]).toBe("same-origin");
+  });
+});
+
 describe("cookie banner script", () => {
   it("is served by this server and matches its integrity hash", async () => {
     const res = await request(app).get(COOKIE_CONSENT_SCRIPT.src).buffer(true).parse((r, done) => {

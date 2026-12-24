@@ -218,6 +218,11 @@ const registerLimiter = rateLimit({
 
 // Serve static files from web directory (index: false so "/" goes to route handler for GTM injection)
 const webDir = path.join(__dirname, "..", "web");
+// MCP clients show the logo (serverInfo.icons) on their own pages; helmet blocks that by default
+app.get("/logo.png", (_req, res, next) => {
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  next();
+});
 app.use(express.static(webDir, { index: false }));
 
 // Redirect /index.html to / for consistent GTM injection

@@ -270,29 +270,24 @@
             </div>
 
             <div class="tab-content active" id="claude-desktop">
-              <p class="tip" style="margin-bottom: 16px;">Works for both <strong>claude.ai</strong> (web) and <strong>Claude Desktop</strong> app. Connectors sync across both.</p>
+              <p class="tip" style="margin-bottom: 16px;">Works for both <strong>claude.ai</strong> (web) and <strong>Claude Desktop</strong> app. Connectors sync across both. On a Team or Enterprise plan, an Owner first adds Nestr under <strong>Organization settings &rarr; Connectors</strong>. After that, each member connects with their own Nestr account.</p>
 
               <div class="config-block hosted oauth active">
                 <div class="quickstart-box">
                   <h4>Quickstart (Recommended)</h4>
-                  <p><strong>Step 1:</strong> In Claude, go to <strong>Settings &rarr; Connectors &rarr; Add custom connector</strong></p>
+                  <p><strong>Step 1:</strong> In Claude, open <a href="https://claude.ai/customize/connectors" target="_blank">Customize &rarr; Connectors</a> (some accounts show <strong>Plugins</strong> instead) and choose <strong>Add custom connector</strong></p>
                   <p><strong>Step 2:</strong> Fill in the following:</p>
                   <table class="field-table">
                     <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
                     <tr><td><strong>Remote MCP URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
                   </table>
-                  <p><strong>Step 3:</strong> Click "Add" and then "Authenticate" to log in with your Nestr account.</p>
-                  <p class="quickstart-note">That's it! Claude will handle the OAuth flow automatically.</p>
+                  <p><strong>Step 3:</strong> Click <strong>Continue</strong> if Claude shows it, keep the sign-in settings Claude detected, and click <strong>Add</strong></p>
+                  <p style="margin-bottom: 0;"><strong>Step 4:</strong> Click <strong>Connect</strong> and log in with your Nestr account</p>
                 </div>
               </div>
 
               <div class="config-block hosted apikey">
-                <p>Go to <strong>Settings &rarr; Connectors &rarr; Add custom connector</strong> and fill in:</p>
-                <table class="field-table">
-                  <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
-                  <tr><td><strong>Remote MCP URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
-                  <tr><td><strong>Headers</strong></td><td><code>X-Nestr-API-Key: your-api-key-here</code></td></tr>
-                </table>
+                <p class="warning">Most Claude accounts can't send an API key to a connector: Anthropic offers this to a limited set of organizations and approves each header name. Please use the <strong>OAuth</strong> authentication method for Claude.</p>
               </div>
 
               <div class="config-block local oauth">
@@ -486,36 +481,30 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
             </div>
 
             <div class="tab-content" id="chatgpt">
-              <p class="tip" style="margin-bottom: 16px;">Works for <strong>chatgpt.com</strong> (web), <strong>desktop app</strong>, and <strong>mobile</strong>. Apps sync across all.</p>
+              <p class="tip" style="margin-bottom: 16px;">Set this up on <strong>chatgpt.com</strong> in your web browser. You can't add a custom MCP server in the ChatGPT mobile app.</p>
               <div class="warning" style="margin-bottom: 1rem;">
-                <strong>Note:</strong> Requires Developer Mode (Pro, Team, Enterprise, Edu plans). Not available in EEA, Switzerland, or UK.
+                <strong>Note:</strong> Your ChatGPT plan and workspace settings decide whether you can add a custom MCP server. On ChatGPT Business, only admins and owners can.
               </div>
 
               <div class="config-block hosted oauth active">
                 <div class="quickstart-box">
                   <h4>Quickstart</h4>
-                  <p><strong>Step 1:</strong> In ChatGPT, go to <strong>Settings &rarr; Apps &rarr; Advanced settings</strong> and enable <strong>Developer Mode</strong></p>
-                  <p><strong>Step 2:</strong> Click <strong>Add more</strong>, then <strong>Create</strong> to add a new app:</p>
+                  <p><strong>Step 1:</strong> Open ChatGPT in your web browser and go to <a href="https://chatgpt.com/plugins" target="_blank">Plugins</a></p>
+                  <p><strong>Step 2:</strong> Click the plus button and choose <strong>Add custom MCP server</strong></p>
+                  <p><strong>Step 3:</strong> Fill in the following:</p>
                   <table class="field-table">
                     <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
                     <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
+                    <tr><td><strong>Authentication</strong></td><td>OAuth</td></tr>
                   </table>
-                  <p><strong>Step 3:</strong> Check "I trust this provider" and click <strong>Create</strong></p>
-                  <p><strong>Step 4:</strong> In each chat, click <strong>+ &rarr; More &rarr; Developer Mode</strong> and enable Nestr</p>
-                  <p class="quickstart-note">ChatGPT will prompt you to authenticate with Nestr when the app is first used.</p>
+                  <p><strong>Step 4:</strong> Read the risk warning, select <strong>I understand and want to continue</strong>, then click <strong>Create as a plugin</strong></p>
+                  <p><strong>Step 5:</strong> Install the plugin and sign in with your Nestr account when asked</p>
+                  <p style="margin-bottom: 0;"><strong>Step 6:</strong> Start a new chat, type <code>@</code> and select <strong>Nestr</strong>. Then ask "What roles do I fill?"</p>
                 </div>
               </div>
 
               <div class="config-block hosted apikey">
-                <p><strong>Step 1:</strong> In ChatGPT, go to <strong>Settings &rarr; Apps &rarr; Advanced settings</strong> and enable <strong>Developer Mode</strong></p>
-                <p><strong>Step 2:</strong> Click <strong>Add more</strong>, then <strong>Create</strong> to add a new app:</p>
-                <table class="field-table">
-                  <tr><td><strong>Name</strong></td><td><code>Nestr</code></td></tr>
-                  <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
-                  <tr><td><strong>Authentication</strong></td><td>Add header <code>X-Nestr-API-Key: your-api-key-here</code></td></tr>
-                </table>
-                <p><strong>Step 3:</strong> Check "I trust this provider" and click <strong>Create</strong></p>
-                <p><strong>Step 4:</strong> In each chat, click <strong>+ &rarr; More &rarr; Developer Mode</strong> and enable Nestr</p>
+                <p class="warning">ChatGPT connects to Nestr with OAuth, not with an API key. Please use the <strong>OAuth</strong> authentication method for ChatGPT.</p>
               </div>
 
               <div class="config-block local oauth">
@@ -523,7 +512,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
               </div>
 
               <div class="config-block local apikey">
-                <p class="warning">ChatGPT only supports remote MCP servers. Please use the <strong>Cloud</strong> setup method for ChatGPT.</p>
+                <p class="warning">ChatGPT only supports remote MCP servers. Please use the <strong>OAuth</strong> authentication method and the <strong>Cloud</strong> setup method for ChatGPT.</p>
               </div>
             </div>
 
@@ -534,24 +523,33 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
               <div class="config-block hosted oauth active">
                 <div class="quickstart-box">
                   <h4>Quickstart</h4>
-                  <p><strong>Step 1:</strong> In Copilot Studio, open your agent and go to <strong>Tools &rarr; Add Tool &rarr; New Tool &rarr; MCP</strong></p>
-                  <p><strong>Step 2:</strong> Enter the server URL:</p>
+                  <p><strong>Step 1:</strong> In Copilot Studio, open your agent's <strong>Tools</strong> page and choose <strong>Add a tool &rarr; New tool &rarr; Model Context Protocol</strong></p>
+                  <p><strong>Step 2:</strong> Fill in the following:</p>
                   <table class="field-table">
-                    <tr><td><strong>URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
+                    <tr><td><strong>Server name</strong></td><td><code>Nestr</code></td></tr>
+                    <tr><td><strong>Server description</strong></td><td><code>Read and update circles, roles, projects, tensions and meetings in Nestr.</code></td></tr>
+                    <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
+                    <tr><td><strong>Authentication</strong></td><td>OAuth 2.0, then <strong>Dynamic discovery</strong></td></tr>
                   </table>
-                  <p><strong>Step 3:</strong> Save and publish your agent</p>
-                  <p class="quickstart-note">Copilot Studio will prompt you to authenticate with Nestr when the tools are first used.</p>
+                  <p><strong>Step 3:</strong> Click <strong>Create</strong>, then <strong>Next</strong></p>
+                  <p><strong>Step 4:</strong> Create a new connection, sign in with your Nestr account, and click <strong>Add to agent</strong></p>
+                  <p style="margin-bottom: 0;"><strong>Step 5:</strong> Publish your agent</p>
                 </div>
               </div>
 
               <div class="config-block hosted apikey">
-                <p><strong>Step 1:</strong> In Copilot Studio, open your agent and go to <strong>Tools &rarr; Add Tool &rarr; New Tool &rarr; MCP</strong></p>
-                <p><strong>Step 2:</strong> Enter the server URL and authentication:</p>
+                <p><strong>Step 1:</strong> In Copilot Studio, open your agent's <strong>Tools</strong> page and choose <strong>Add a tool &rarr; New tool &rarr; Model Context Protocol</strong></p>
+                <p><strong>Step 2:</strong> Fill in the following:</p>
                 <table class="field-table">
-                  <tr><td><strong>URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
-                  <tr><td><strong>Header</strong></td><td><code>X-Nestr-API-Key: your-api-key-here</code></td></tr>
+                  <tr><td><strong>Server name</strong></td><td><code>Nestr</code></td></tr>
+                  <tr><td><strong>Server description</strong></td><td><code>Read and update circles, roles, projects, tensions and meetings in Nestr.</code></td></tr>
+                  <tr><td><strong>Server URL</strong></td><td><code>https://mcp.nestr.io/mcp</code></td></tr>
+                  <tr><td><strong>Authentication</strong></td><td>API key, type <strong>Header</strong></td></tr>
+                  <tr><td><strong>Header name</strong></td><td><code>X-Nestr-API-Key</code></td></tr>
                 </table>
-                <p><strong>Step 3:</strong> Save and publish your agent</p>
+                <p><strong>Step 3:</strong> Click <strong>Create</strong></p>
+                <p><strong>Step 4:</strong> Create a new connection, enter your API key, and click <strong>Add to agent</strong></p>
+                <p><strong>Step 5:</strong> Publish your agent</p>
               </div>
 
               <div class="config-block local oauth">
@@ -971,7 +969,7 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
           <div class="step-number">4</div>
           <div class="step-content">
             <h3>Start Using It</h3>
-            <p>Once configured, the Nestr tools are automatically available to your AI assistant. No special syntax or @ mentions needed &mdash; just ask naturally:</p>
+            <p>Once configured, the Nestr tools are automatically available to your AI assistant. Just ask naturally. In ChatGPT, start by typing <code>@</code> and selecting <strong>Nestr</strong>. If ChatGPT doesn't use Nestr for a later question, do that again. For example:</p>
             <ul class="example-queries">
               <li>"I have a tension about our hiring process &mdash; can you capture it?"</li>
               <li>"What circles do we have and who are the Lead Links?"</li>
@@ -1121,38 +1119,55 @@ npx skills add nestr-dev/nestr-cli     <span class="cli-comment"># add the agent
     <section class="tools">
       <div class="container">
         <h2>Available Tools</h2>
+        <p class="tool-note" style="margin: 0 0 24px;">Nestr has more than 130 tools for your AI assistant. These are some you will use often:</p>
         <div class="tool-grid">
           <div class="tool">
-            <code>nestr_list_workspaces</code>
-            <p>List accessible workspaces</p>
-          </div>
-          <div class="tool">
             <code>nestr_search</code>
-            <p>Search for tasks, projects, roles</p>
-          </div>
-          <div class="tool">
-            <code>nestr_create_nest</code>
-            <p>Create new tasks or projects</p>
-          </div>
-          <div class="tool">
-            <code>nestr_update_nest</code>
-            <p>Update nest properties</p>
-          </div>
-          <div class="tool">
-            <code>nestr_list_circles</code>
-            <p>List organizational circles</p>
+            <p>Find projects, tasks, roles and anything else in your workspace</p>
           </div>
           <div class="tool">
             <code>nestr_get_circle_roles</code>
-            <p>Get roles in a circle</p>
+            <p>See the roles in a circle and what they are accountable for</p>
+          </div>
+          <div class="tool">
+            <code>nestr_list_user_roles</code>
+            <p>See which roles a person fills</p>
+          </div>
+          <div class="tool">
+            <code>nestr_create_nest</code>
+            <p>Create tasks, projects and other items</p>
+          </div>
+          <div class="tool">
+            <code>nestr_update_nest</code>
+            <p>Update an item or move it</p>
+          </div>
+          <div class="tool">
+            <code>nestr_add_comment</code>
+            <p>Add updates and comments</p>
+          </div>
+          <div class="tool">
+            <code>nestr_create_tension</code>
+            <p>Capture a tension or ask another role for work</p>
+          </div>
+          <div class="tool">
+            <code>nestr_add_tension_part</code>
+            <p>Draft a governance proposal</p>
+          </div>
+          <div class="tool">
+            <code>nestr_vote_on_tension</code>
+            <p>Respond to proposals that wait for your consent</p>
+          </div>
+          <div class="tool">
+            <code>nestr_get_daily_plan</code>
+            <p>See what you chose to do today</p>
+          </div>
+          <div class="tool">
+            <code>nestr_schedule_change</code>
+            <p>Snooze an item until later</p>
           </div>
           <div class="tool">
             <code>nestr_get_insights</code>
             <p>Get workspace metrics</p>
-          </div>
-          <div class="tool">
-            <code>nestr_add_comment</code>
-            <p>Add comments to nests</p>
           </div>
         </div>
         <p class="tool-note">
