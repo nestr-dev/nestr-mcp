@@ -803,6 +803,17 @@ describe("file attachment tools", () => {
       expect(text).toContain("https://app/n/nest-1?storageSignIn=googledrive");
     });
 
+    it("nestr_get_nest_files names a storage without a sign-in even when the hint has no link", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: [],
+        hints: [{ type: "file_storage_sign_in", severity: "info", label: "…", storages: [{ storage: "googledrive" }] }],
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_get_nest_files", { nestId: "nest-1" }));
+      expect(text).toContain("Not signed in to Google Drive");
+      expect(text).not.toContain("undefined");
+    });
+
     it("nestr_read_file reads a storage file's text and says where it lives", async () => {
       mockFetch.mockResolvedValue(mockResponse(200, {
         status: "success",

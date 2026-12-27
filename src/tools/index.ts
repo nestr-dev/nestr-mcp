@@ -7159,7 +7159,7 @@ async function _handleToolCall(
           .filter((h) => h.type === "file_storage_sign_in")
           .flatMap((h) => {
             const storages = Array.isArray(h.storages) ? h.storages as Array<{ storage?: string; signInUrl?: string }> : [];
-            return storages.map((x) => `- Not signed in to ${storageLabel(x.storage)}: its files are listed, but reading or adding them needs the user to sign in once in Nestr at ${x.signInUrl}`);
+            return storages.map((x) => `- Not signed in to ${storageLabel(x.storage)}: its files are listed, but reading or adding them needs the user to sign in once in Nestr${x.signInUrl ? ` at ${x.signInUrl}` : ""}.`);
           });
         const notes = signInNotes.length ? `\n\n${signInNotes.join("\n")}` : "";
         if (files.length === 0) {
