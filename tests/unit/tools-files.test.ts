@@ -756,6 +756,115 @@ describe("file attachment tools", () => {
     expect(parsed.code).toBe("NOT_FOUND");
   });
 
+  // ─── files in the workspace's own storage ──────────────────────────
+
+  describe("files in the workspace's own storage", () => {
+    const textOf = (result: { content: Array<{ type: string }> }) =>
+      (result.content[0] as { type: "text"; text: string }).text;
+
+    it("nestr_get_nest_files says where each file lives once a storage is in the list", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: [
+          { id: "n1", name: "notes.txt", contentType: "text/plain", size: 10, storage: "nestr" },
+          { id: "s1", name: "Budget.xlsx", contentType: "text/csv", size: 40, storage: "sharepoint", url: "https://sp/budget" },
+          { id: "g1", name: "Draft", contentType: "text/plain", size: 5, storage: "googledrive", url: "https://g/draft", personal: true },
+        ],
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_get_nest_files", { nestId: "nest-1" }));
+      expect(text).toContain("n1 — notes.txt (text/plain, 10 B) — in Nestr");
+      expect(text).toContain("in SharePoint and OneDrive, opens at https://sp/budget");
+      expect(text).toContain("in Google Drive (the user's own drive, only they see it), opens at https://g/draft");
+      expect(text).toContain("fetched from there with the user's own sign-in");
+    });
+
+    it("nestr_get_nest_files leaves a Nestr-only list as it was", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: [{ id: "n1", name: "notes.txt", contentType: "text/plain", size: 10, storage: "nestr" }],
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_get_nest_files", { nestId: "nest-1" }));
+      expect(text).not.toContain("in Nestr");
+    });
+
+    it("nestr_get_nest_files passes on the link to a storage the user has not signed in to", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: [{ id: "g1", name: "Roadmap.xlsx", contentType: "application/vnd.ms-excel", size: 5, storage: "googledrive" }],
+        hints: [{
+          type: "file_storage_sign_in",
+          severity: "info",
+          label: "…",
+          storages: [{ storage: "googledrive", name: "Google Drive", signInUrl: "https://app/n/nest-1?storageSignIn=googledrive" }],
+        }],
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_get_nest_files", { nestId: "nest-1" }));
+      expect(text).toContain("Not signed in to Google Drive");
+      expect(text).toContain("https://app/n/nest-1?storageSignIn=googledrive");
+    });
+
+    it("nestr_get_nest_files names a storage without a sign-in even when the hint has no link", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: [],
+        hints: [{ type: "file_storage_sign_in", severity: "info", label: "…", storages: [{ storage: "googledrive" }] }],
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_get_nest_files", { nestId: "nest-1" }));
+      expect(text).toContain("Not signed in to Google Drive");
+      expect(text).not.toContain("undefined");
+    });
+
+    it("nestr_read_file reads a storage file's text and says where it lives", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: {
+          id: "g1", name: "Plan.md", contentType: "text/markdown", size: 6, storage: "googledrive",
+          url: "https://g/plan", dataBase64: Buffer.from("# Plan").toString("base64"),
+        },
+      }));
+      const text = textOf(await handleToolCall(client, "nestr_read_file", { nestId: "nest-1", fileId: "g1" }));
+      expect(text).toContain("In Google Drive: https://g/plan");
+      expect(text).toContain("# Plan");
+    });
+
+    it("nestr_read_file gives the link, not a crash, when only the link came back", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: { id: "s1", name: "Budget.xlsx", contentType: "text/plain", size: 40, storage: "sharepoint", url: "https://sp/budget" },
+      }));
+      const result = await handleToolCall(client, "nestr_read_file", { nestId: "nest-1", fileId: "s1" });
+      expect(result.isError).toBeFalsy();
+      expect(textOf(result)).toContain("In SharePoint and OneDrive: https://sp/budget");
+      expect(textOf(result)).toContain("Only the link to this file came back");
+    });
+
+    it("nestr_read_file turns a missing storage sign-in into STORAGE_SIGN_IN_REQUIRED with the link", async () => {
+      mockFetch.mockResolvedValue(mockResponse(409, {
+        status: "error",
+        error: "sign-in-required",
+        message: "Sign in to this file storage once in Nestr to read its files",
+        signInUrl: "https://app/n/nest-1?storageSignIn=googledrive",
+        storage: "googledrive",
+      }));
+      const result = await handleToolCall(client, "nestr_read_file", { nestId: "nest-1", fileId: "g1" });
+      expect(result.isError).toBe(true);
+      const parsed = parseResult(textOf(result));
+      expect(parsed.code).toBe("STORAGE_SIGN_IN_REQUIRED");
+      expect(parsed.hint).toContain("sign in to Google Drive once in Nestr");
+      expect(parsed.hint).toContain("https://app/n/nest-1?storageSignIn=googledrive");
+    });
+
+    it("nestr_delete_file says a storage file was only unlinked", async () => {
+      mockFetch.mockResolvedValue(mockResponse(200, {
+        status: "success",
+        data: { id: "s1", name: "Budget.xlsx", contentType: "text/csv", size: 40, storage: "sharepoint", unlinked: true },
+      }));
+      const parsed = parseResult(textOf(await handleToolCall(client, "nestr_delete_file", { nestId: "nest-1", fileId: "s1" })));
+      expect(parsed.message).toContain("Removed Budget.xlsx");
+      expect(parsed.message).toContain("stays in SharePoint and OneDrive");
+    });
+  });
+
   it("createNestFile unwraps { status, data } and POSTs", async () => {
     const descriptor = { id: "f1", name: "a.txt", contentType: "text/plain", size: 2 };
     mockFetch.mockResolvedValue(mockResponse(200, { status: "success", data: descriptor }));

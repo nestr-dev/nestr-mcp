@@ -7,7 +7,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { z } from "zod";
-import { NestrApiError, tokenFingerprint, unwrapList, type NestrClient, type Nest, type ScheduledChange, type ToolError, type ErrorCode, type ListEnvelope, type MaybeListEnvelope, type PostsEnvelope, type ConnectionListing, type PendingInstructionApproval, type SharedReach } from "../api/client.js";
+import { NestrApiError, storageLabel, tokenFingerprint, unwrapList, type NestrClient, type Nest, type ScheduledChange, type ToolError, type ErrorCode, type ListEnvelope, type MaybeListEnvelope, type PostsEnvelope, type ConnectionListing, type PendingInstructionApproval, type SharedReach } from "../api/client.js";
 import { appResources } from "../apps/index.js";
 import { getCorrelationId } from "../util/request-context.js";
 import { MODEL_IMAGE_MIME_TYPES, isImageMimeType, modelImageMimeType, normalizeMimeType } from "../util/image-types.js";
@@ -4746,7 +4746,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_nest_files",
-    description: "List a nest's file attachments. Images pasted into the nest's text are deliberately excluded — they belong to the text that references them; the inline_images hint counts those and their ids come from the references in the content. A comment ID works too — files are keyed by nestId, so pass a comment ID to see files attached to that comment. Returns each file's id, name, contentType and size. Use nestr_read_file with a returned id to read one (JPEG/PNG/GIF/WebP come back as viewable image content; SVG comes back as its markup). Auth: any valid token with access to the nest.",
+    description: "List a nest's file attachments. Images pasted into the nest's text are deliberately excluded — they belong to the text that references them; the inline_images hint counts those and their ids come from the references in the content. A comment ID works too — files are keyed by nestId, so pass a comment ID to see files attached to that comment. Returns each file's id, name, contentType and size. In a workspace that keeps attachments in its own storage (SharePoint, OneDrive, Google Drive) the list also says where each file lives and gives its address there; a storage the user has not signed in to is named with a link to sign in once in Nestr. Use nestr_read_file with a returned id to read one (JPEG/PNG/GIF/WebP come back as viewable image content; SVG comes back as its markup). Auth: any valid token with access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4758,7 +4758,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_read_file",
-    description: "Read a single file attachment on a nest (or comment). Branches on contentType: JPEG, PNG, GIF and WebP return as viewable image content so you can see them (very large images return metadata only); JSON, XML and text (application/json, text/*, and SVG, which is markup) return as decoded UTF-8 text (large text is truncated); PDFs, other image formats and everything else return their metadata only (cannot be inlined). Get file ids from nestr_get_nest_files, or, for an image pasted into a nest's text, from the ![name](/file/download?id=FILE_ID&name=NAME) reference in its content — those are not listed by nestr_get_nest_files but are readable here. A comment ID works as the nestId. Auth: any valid token with access to the nest.",
+    description: "Read a single file attachment on a nest (or comment). Branches on contentType: JPEG, PNG, GIF and WebP return as viewable image content so you can see them (very large images return metadata only); JSON, XML and text (application/json, text/*, and SVG, which is markup) return as decoded UTF-8 text (large text is truncated); PDFs, other image formats and everything else return their metadata only (cannot be inlined). A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is fetched from there with the user's own sign-in in Nestr, so no separate sign-in is needed here; a Google Doc, Sheet or Slides arrives as Markdown, CSV or text. Without that sign-in the error is STORAGE_SIGN_IN_REQUIRED and its hint carries the link to give the user. Get file ids from nestr_get_nest_files, or, for an image pasted into a nest's text, from the ![name](/file/download?id=FILE_ID&name=NAME) reference in its content — those are not listed by nestr_get_nest_files but are readable here. A comment ID works as the nestId. Auth: any valid token with access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4803,7 +4803,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_file",
-    description: "Delete a file attachment from a nest (or comment). Get the file id from nestr_get_nest_files. A comment ID works as the nestId. This permanently removes the file. Auth: a token with delete access to the nest.",
+    description: "Delete a file attachment from a nest (or comment). Get the file id from nestr_get_nest_files. A comment ID works as the nestId. This permanently removes a file kept in Nestr. A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is only unlinked from the nest and stays in that storage. Auth: a token with delete access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -7152,22 +7152,58 @@ async function _handleToolCall(
 
       case "nestr_get_nest_files": {
         const parsed = schemas.getNestFiles.parse(args);
-        const files = await client.getNestFiles(parsed.nestId);
+        const { files, hints } = await client.listNestFiles(parsed.nestId);
+        // A storage the caller has not signed in to: its files are listed, but reading
+        // them needs that sign-in, so the link goes with the list.
+        const signInNotes = hints
+          .filter((h) => h.type === "file_storage_sign_in")
+          .flatMap((h) => {
+            const storages = Array.isArray(h.storages) ? h.storages as Array<{ storage?: string; signInUrl?: string }> : [];
+            return storages.map((x) => `- Not signed in to ${storageLabel(x.storage)}: its files are listed, but reading or adding them needs the user to sign in once in Nestr${x.signInUrl ? ` at ${x.signInUrl}` : ""}.`);
+          });
+        const notes = signInNotes.length ? `\n\n${signInNotes.join("\n")}` : "";
         if (files.length === 0) {
-          return { content: [{ type: "text", text: `No file attachments on ${parsed.nestId}.` }] };
+          return { content: [{ type: "text", text: `No file attachments on ${parsed.nestId}.${notes}` }] };
         }
-        const lines = files.map(
-          (f) => `- ${f.id} — ${f.name} (${f.contentType}, ${formatBytes(f.size)})`
-        );
-        const text = `${files.length} file${files.length === 1 ? "" : "s"} attached to ${parsed.nestId}. Read one with nestr_read_file({ nestId: "${parsed.nestId}", fileId: "<id>" }).\n\n${lines.join("\n")}`;
+        // Where each file lives, once the list holds files from a storage too.
+        const mixed = files.some((f) => f.storage && f.storage !== "nestr");
+        const lines = files.map((f) => {
+          let where = "";
+          if (mixed) {
+            const inStorage = f.storage && f.storage !== "nestr";
+            where = inStorage
+              ? ` — in ${storageLabel(f.storage)}${f.personal ? " (the user's own drive, only they see it)" : ""}${f.url ? `, opens at ${f.url}` : ""}`
+              : " — in Nestr";
+          }
+          return `- ${f.id} — ${f.name} (${f.contentType}, ${formatBytes(f.size)})${where}`;
+        });
+        const proxy = mixed
+          ? " A file in a storage is fetched from there with the user's own sign-in."
+          : "";
+        const text = `${files.length} file${files.length === 1 ? "" : "s"} attached to ${parsed.nestId}. Read one with nestr_read_file({ nestId: "${parsed.nestId}", fileId: "<id>" }).${proxy}\n\n${lines.join("\n")}${notes}`;
         return { content: [{ type: "text", text }] };
       }
 
       case "nestr_read_file": {
         const parsed = schemas.readFile.parse(args);
-        const file = await client.getNestFile(parsed.nestId, parsed.fileId);
-        const contentType = file.contentType || "application/octet-stream";
+        const fetched = await client.getNestFile(parsed.nestId, parsed.fileId);
+        const contentType = fetched.contentType || "application/octet-stream";
         const baseType = normalizeMimeType(contentType);
+        // A file in the workspace's own storage says where; the API fetched its bytes from
+        // there with the user's own sign-in. Without bytes only its link came back.
+        const inStorage = !!fetched.storage && fetched.storage !== "nestr";
+        const where = inStorage
+          ? `\nIn ${storageLabel(fetched.storage)}${fetched.url ? `: ${fetched.url}` : ""}`
+          : "";
+        if (typeof fetched.dataBase64 !== "string") {
+          return {
+            content: [{
+              type: "text",
+              text: `File: ${fetched.name}\nContent type: ${contentType}\nSize: ${formatBytes(fetched.size)}${where}\n\nOnly the link to this file came back, not its contents. Open it at the address above.`,
+            }],
+          };
+        }
+        const file = { ...fetched, dataBase64: fetched.dataBase64 };
 
         // Images the model can actually take: return as a viewable image content
         // item (mirrors nestr_help). Gated on modelImageMimeType, not an `image/`
@@ -7195,7 +7231,7 @@ async function _handleToolCall(
           }
           return {
             content: [
-              { type: "text", text: `File: ${file.name} (${contentType}, ${formatBytes(file.size)})` },
+              { type: "text", text: `File: ${file.name} (${contentType}, ${formatBytes(file.size)})${where}` },
               { type: "image", data: file.dataBase64, mimeType: imageMime },
             ],
           };
@@ -7218,7 +7254,7 @@ async function _handleToolCall(
             : "";
           return {
             content: [
-              { type: "text", text: `File: ${file.name} (${contentType}, ${formatBytes(file.size)})\n\n${body}${note}` },
+              { type: "text", text: `File: ${file.name} (${contentType}, ${formatBytes(file.size)})${where}\n\n${body}${note}` },
             ],
           };
         }
@@ -7233,7 +7269,7 @@ async function _handleToolCall(
           content: [
             {
               type: "text",
-              text: `File: ${file.name}\nContent type: ${contentType}\nSize: ${formatBytes(file.size)}\n\nThis file type can't be inlined. ${why}`,
+              text: `File: ${file.name}\nContent type: ${contentType}\nSize: ${formatBytes(file.size)}${where}\n\nThis file type can't be inlined. ${why}`,
             },
           ],
         };
@@ -7301,7 +7337,13 @@ async function _handleToolCall(
 
       case "nestr_delete_file": {
         const parsed = schemas.deleteFile.parse(args);
-        await client.deleteNestFile(parsed.nestId, parsed.fileId);
+        const removed = await client.deleteNestFile(parsed.nestId, parsed.fileId);
+        if (removed?.unlinked) {
+          return formatResult({
+            message: `Removed ${removed.name} from ${parsed.nestId}. It stays in ${storageLabel(removed.storage)}: only the link was removed.`,
+            file: removed,
+          });
+        }
         return formatResult({ message: `Deleted file ${parsed.fileId} from ${parsed.nestId}.` });
       }
 
