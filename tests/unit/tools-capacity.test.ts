@@ -59,6 +59,32 @@ describe("capacity tools", () => {
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
 
+  // server.ts tells clients every tool takes a workspace key unless its description says this.
+  it("marks exactly the tools that refuse a workspace key", () => {
+    const names = [...reads, ...writes];
+    const marked = names.filter((name) => tool(name).description.includes("Auth: OAuth only"));
+    expect(marked).toEqual(names.filter((name) => name !== "nestr_get_capacity"));
+    expect(tool("nestr_get_capacity").description).toMatch(/workspace API key is refused unless its permission profile/);
+  });
+
+  it("says who may read availability and what a one-list change can overwrite", () => {
+    expect(tool("nestr_get_availability").description).toContain("workspace admins who may see that person's capacity");
+    expect(tool("nestr_set_availability").description).toMatch(/someone else makes to the other list.*overwritten/);
+  });
+
+  it.each(["nestr_save_allocation", "nestr_remove_allocation"])("%s refuses an empty allocationId", async (name) => {
+    const calls = stubApi();
+    const result = await call(name, { nestId: "n1", allocationId: "", userId: "u1", amount: 4, unit: "hours" });
+    expect(result.code).toBe("VALIDATION");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("set_capacity_state leaves workspaceId out when not given", async () => {
+    const calls = stubApi();
+    await call("nestr_set_capacity_state", { value: "room" });
+    expect(calls[0].body).toStrictEqual({ value: "room" });
+  });
+
   it("get_capacity passes every filter and keeps meta", async () => {
     const reply = { status: "success", meta: { from: "2026-03-01" }, data: { rows: [] } };
     const calls = stubApi({ body: reply });
@@ -86,6 +112,7 @@ describe("capacity tools", () => {
     const calls = stubApi();
     await call("nestr_get_my_capacity", {});
     await call("nestr_get_my_capacity", { workspaceId: "ws1", from: "2026-03-01", unit: "fte" });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
     expect(calls[0].url.pathname + calls[0].url.search).toBe("/api/users/me/capacity");
     expect(calls[1].url.search).toBe("?workspaceId=ws1&from=2026-03-01&unit=fte");
   });
@@ -173,6 +200,7 @@ describe("capacity tools", () => {
     const data = { allocations: [], total: 0, warnings: [], mayEdit: true };
     const calls = stubApi({ body: { status: "success", data } });
     const result = await call("nestr_list_allocations", { nestId: "n1" });
+    expect(calls[0].method).toBe("GET");
     expect(calls[0].url.pathname).toBe("/api/nests/n1/allocations");
     expect(result.data).toEqual(data);
   });

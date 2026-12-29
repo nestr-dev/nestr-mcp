@@ -1787,7 +1787,7 @@ export const schemas = {
 
   saveAllocation: z.object({
     nestId: z.string().describe("Project or to-do ID"),
-    allocationId: z.string().optional().describe(ALLOCATION_ID_DESC),
+    allocationId: z.string().min(1).optional().describe(ALLOCATION_ID_DESC),
     userId: z.string().optional().describe("Who is allocated"),
     amount: z.number().optional().describe(ALLOCATION_AMOUNT_DESC),
     unit: z.enum(["hours", "percent"]).optional().describe(ALLOCATION_UNIT_DESC),
@@ -1797,7 +1797,7 @@ export const schemas = {
 
   removeAllocation: z.object({
     nestId: z.string().describe("Project or to-do ID"),
-    allocationId: z.string().describe("Allocation id from nestr_list_allocations"),
+    allocationId: z.string().min(1).describe("Allocation id from nestr_list_allocations"),
   }),
 
   getNestMembers: z.object({
@@ -3017,7 +3017,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_capacity",
-    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period." + CAPACITY_REPORT_NOTE,
+    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight for everyone." + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3036,7 +3036,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_my_capacity",
-    description: "Your own effort by role next to your availability, state and allocations. Read-only. Needs a token that acts for one person." + CAPACITY_REPORT_NOTE,
+    description: "Your own effort by role next to your availability, state and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3050,7 +3050,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_capacity_state",
-    description: "Set or clear the capacity state of the person you act for. It shows on their avatar to people who may see their capacity. Use it only when the person asks for it. Never infer a state from workload, effort, allocations or a conversation.",
+    description: "Set or clear the capacity state of the person you act for. It shows on their avatar to people who may see their capacity. Use it only when the person asks for it. Never infer a state from workload, effort, allocations or a conversation. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3063,7 +3063,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_availability",
-    description: "A member's availability and time away, plus fullTimeHours of the workspace. Read-only. For the person and for workspace admins. Empty lists mean a full-time week is assumed.",
+    description: "A member's availability and time away, plus fullTimeHours of the workspace. Read-only. For the person, and for workspace admins who may see that person's capacity. Empty lists mean a full-time week is assumed. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3076,7 +3076,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_availability",
-    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back unchanged.",
+    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back as it is, so a change someone else makes to the other list at that moment is overwritten. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3107,7 +3107,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_allocations",
-    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. null or missing means not shown to you or not planned, never zero.",
+    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. null or missing means not shown to you or not planned, never zero. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3119,12 +3119,12 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_save_allocation",
-    description: "Add an allocation on a project or to-do, or change one when you pass allocationId. Adding needs userId, amount and unit. Changing updates only what you send. For whoever may change the assignees.",
+    description: "Add an allocation on a project or to-do, or change one when you pass allocationId. Adding needs userId, amount and unit. Changing updates only what you send. For whoever may change the assignees. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "Project or to-do ID" },
-        allocationId: { type: "string", description: ALLOCATION_ID_DESC },
+        allocationId: { type: "string", minLength: 1, description: ALLOCATION_ID_DESC },
         userId: { type: "string", description: "Who is allocated" },
         amount: { type: "number", description: ALLOCATION_AMOUNT_DESC },
         unit: { type: "string", enum: ["hours", "percent"], description: ALLOCATION_UNIT_DESC },
@@ -3137,12 +3137,12 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_allocation",
-    description: "Remove an allocation from a project or to-do. For whoever may change the assignees.",
+    description: "Remove an allocation from a project or to-do. For whoever may change the assignees. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "Project or to-do ID" },
-        allocationId: { type: "string", description: "Allocation id from nestr_list_allocations" },
+        allocationId: { type: "string", minLength: 1, description: "Allocation id from nestr_list_allocations" },
       },
       required: ["nestId", "allocationId"],
     },
