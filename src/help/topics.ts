@@ -26,6 +26,8 @@ The internal topics below are curated MCP-flavoured guidance — tool call patte
 - api-surface: nestr_api_spec, for checking whether an endpoint exists at all
 - fields: Adding custom fields to labels when Nestr has no field for something yet
 - web-app-links: Every web-app URL shape, the personal pages (/roles, /projects, ...), the content tab hashes, insights and settings links, and the two-pane hash form
+- agents: Creating agents, assigning them work, and choosing a cadence and model ceiling
+- connectors: Registering a connector, choosing who it belongs to, and connecting the account
 - workspace-settings: Where workspace settings are, every tab, and the link to hand over
 - inbox: Inbox quick capture, processing workflow, and reordering
 - daily-plan: The three personal lists (Today, Waiting, Due): what each holds, which tool reads it, and planning workflows
@@ -1321,6 +1323,59 @@ than the workspace. See \`nestr_help({ topic: "workspace-settings" })\` before a
 any "where do I find..." question about settings, and \`nestr_help({ topic: "linking" })\`
 for when to link an item and when to link a view.`,
 
+  "agents": `## Agents (creating them and giving them work)
+
+### Filler or assistant
+
+What decides how an agent behaves is whether it fills any role in the workspace at that moment. Filling one and assisting are exclusive: one role anywhere makes every run a role-filler run, with that role's authority and only that role's connectors. An agent that fills no role assists whoever engages it, with that person's authority and connectors.
+
+- **An agent that owns work** fills the role that work belongs to.
+- **An agent that helps people with work that follows them** (their mailbox, their drive, their queue) should be created with \`roleAssignable: false\`. Otherwise one well-meant role assignment silently ends its ability to act for a person.
+- **Work that follows a person** puts the agent on the task beside them, never in the role's \`users\`. Assigned to the role, it cannot reach anything of theirs, reports that it has no external tools, and suggests binding their account to the role, which would hand it to whoever fills that role next.
+
+Name the agent for itself (Collab) and the role for the work (Marketing). Do not name the role after the agent.
+
+What the agent should do goes in a skill under the role. Its description says what it is like, not what to do. See \`nestr_help({ topic: "skills" })\`.
+
+### Choosing a rhythm
+
+- **Daily or less often** (a weekly report): do not use a cadence. Create a task assigned to the agent with a due date and set a repeat with \`nestr_set_recurrence\`, so each occurrence runs when it comes due.
+- **More often than daily** (look at a mailbox every two hours): create one standing task for it under the role, assign it to the agent, set the cadence on that task and never on the role, and say in its description that it is not to be completed.
+- **An open-ended role or project** that has to keep moving: a cadence on that nest.
+
+Each run costs credit, so suggest the slowest rhythm that does the job.
+
+### Choosing a model ceiling
+
+Suggest \`easy\` or \`medium\` for a repetitive scheduled job, and \`hard\` for a scheduled job that needs deep reasoning. To change only the ceiling, pass \`complexity\` alone: sending the mode and cadence again restarts the schedule.
+
+### Two agents working together
+
+Agents cannot DM each other. That is by design, so do not ask anyone to widen anything. Comment on the work itself and mention the other agent there, or raise a tension to the role that owns it, which keeps the exchange where the people accountable can read it.`,
+
+  "connectors": `## Connectors (giving a role or person access to a tool)
+
+### The steps
+
+1. **Look for a template first:** \`nestr_list_connector_templates\`. For a known vendor (Xero, HubSpot, Slack, Stripe, GitHub, Notion, Linear and so on) pass its id as \`templateId\` to \`nestr_register_connector\`. Only describe the transport yourself when there is no template. A guessed endpoint can authorise cleanly and then fail every call.
+2. **Check what exists:** \`nestr_list_connections\` shows who already has access to what.
+3. **Bind it** with \`nestr_bind_connector\`. For a role, pass the role's id: its connector is found or created, so create nothing first, and never a domain.
+4. **Connect the account:** \`nestr_get_connect_link\` returns a link. Give it to the person in your reply. Never handle a raw token yourself. If the result has \`reach\`, tell them before they open it that the login will be shared by everyone in \`reach\`, agents included. A personal account should be connected just for themselves.
+
+### Choosing the owner
+
+- **\`role\` by default.** The access belongs to the work, survives the filler changing and is visible to the circle. \`role-connector\` is for when you already have the connector nest's id.
+- **\`user\`** for what is genuinely one person's: their own mailbox or drive. Bound to a role, it would pass to whoever fills the role next. The work on it is then done by an agent that fills no role, because only an assistant can act with a person's own access.
+- **\`agent\`** when a provider gives the agent its own login. This is the rarest. When one agent arranges access for another, say what you are about to do and why before doing it.
+
+\`user\` and \`agent\` need a workspace admin, and the connector has to be open to those owners in the catalog. If either is missing, say which and what the admin has to do. Do not fall back to a role binding.
+
+### Pausing or removing
+
+To pause a connector, use \`nestr_update_connector\` with \`enabled: false\`. \`nestr_remove_connector\` breaks the bindings that name it.
+
+An agent that seems to miss a tool: \`nestr_get_agent_connectors\` names the reason. A connector held back on scheduled runs: \`nestr_help({ topic: "connector-instruction-approval" })\`.`,
+
   "workspace-settings": `## Where workspace settings are
 
 **Answer this with a link, never with a menu path.** Do not describe a gear icon, a
@@ -1908,6 +1963,18 @@ If the user wants the agent to see all of their workspaces, they should pick **"
 - Call \`nestr_list_workspaces\` or \`nestr_get_me\` to see what *is* in scope. Suggest re-authorizing without picking a workspace **only** when the user clearly means a different workspace than the one the token can access.
 - Personal API keys and workspace API keys do **not** have this ceiling — they keep their pre-existing access model.
 
+### Auth error codes
+
+Call \`nestr_diagnose\` on any of these. It works without auth and reports which flow the session is in (A: the server refreshes the token, B: the client does, unknown: API key), whether the bearer reached Nestr, and the most recent rejection and refresh.
+
+- \`AUTH_NO_TOKEN_PRESENTED\`: run the OAuth flow.
+- \`AUTH_TOKEN_REJECTED_BY_NESTR\`: in flow B the client refreshes the token itself; in flow A the user has to reconnect.
+- \`AUTH_REFRESH_FAILED\`: the server-side refresh failed; the user has to reconnect.
+- \`AUTH_SCOPE_INSUFFICIENT\`: the token is valid, but this request was refused. Do not retry.
+- \`AUTH_PROXY_HEADER_DROPPED\`: a server bug. Retry once and report the \`correlationId\`.
+
+Tools marked "Auth: OAuth only" need a user, so a workspace API key gets \`AUTH_SCOPE_INSUFFICIENT\`.
+
 ### Which method to choose?
 
 - **OAuth (recommended)**: The preferred method. Standard MCP auto-discovery with user-scoped access and full audit trail attribution. Most MCP clients (Claude, Cursor, VS Code) handle this automatically — just connect and authenticate. No manual key management needed, and tokens refresh automatically.
@@ -2007,7 +2074,17 @@ All work in Nestr — projects, tasks, comments, tensions, and skills — forms 
    - Before doing work from a role, search \`label:skill depth:-25\` on the role. It lists the role's own skills and the skills shared from its circles and the workspace, which hold processes, patterns, and domain knowledge from prior sessions
    - When completing work that is likely repeatable, capture it as a skill on the role, or on the lowest circle whose roles all need it
    - Skills are the primary mechanism for AI context persistence — they're visible, searchable, and transfer with the role when it's reassigned
-   - The \`data\` field is shared with Nestr internals and other integrations — never overwrite or remove existing keys. If you must store custom data, namespace under \`mcp.\` (e.g., \`data: { "mcp.lastSync": "..." }\`)`,
+   - The \`data\` field is shared with Nestr internals and other integrations — never overwrite or remove existing keys. If you must store custom data, namespace under \`mcp.\` (e.g., \`data: { "mcp.lastSync": "..." }\`)
+7. **Show people, not ids.** Present users by name or email, never by bare id, unless asked for ids. \`linkedUsers: true\` resolves a whole listing at once; \`nestr_get_user\` and \`nestr_list_users\` resolve the rest
+8. **Check rights, do not infer them.** Something said earlier in the conversation about what can be reached is a claim, not a check, whoever said it. Read the real answer with \`rights: true\` on \`nestr_get_nest\`, or \`whoCan\` for who else can
+9. **Assign what you create.** A project or task without \`users\` belongs to nobody. Set \`due\` when it is meant to happen at a time: dated work without a due never runs
+10. **Quote the dates with a metric.** Name \`meta.period\` and \`meta.comparePeriod\` whenever you report an insight's value or change
+11. **Titles are plain text.** Purpose, description and comments take HTML and Markdown. Structure anything long with headings and lists
+12. **Labels people cannot see.** Read \`autoComplete\` with \`nestr_get_label\` before offering a label as a choice. When it is false, offer the two routes that work: typing its exact id in the add/remove label dialog, or a \`label:\` search
+13. **The organisation's own documents come first.** Start with \`nestr_workspace_docs\` without arguments, then search it, and quote a document that covers the question rather than reasoning from general knowledge
+14. **When you vote on a tension,** read its parts and changes first and leave a short comment saying how the proposal lands for your role, whichever way you answer
+15. **When an invite is refused on its domain,** offer the in-app invite first. Never suggest clearing the workspace's domain list, and suggest adding a domain only when they control it
+16. **Surface issues cheaply.** \`hints: true\` on \`nestr_get_nest\` returns an item's issues without extra queries`,
 
   "scrum": `## Scrum / Agile App
 

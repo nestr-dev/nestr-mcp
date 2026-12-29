@@ -934,7 +934,9 @@ export class NestrApiError extends Error {
       message: this.message,
       status: this.status,
       retryable: this.retryable,
-      hint: this.hint,
+      hint: this.code.startsWith("AUTH_")
+        ? `${this.hint ? `${this.hint.replace(/[.\s]*$/, "")}. ` : ""}nestr_diagnose reports the state of this session's sign-in and works without one.`
+        : this.hint,
       flow: this.flow,
       correlationId: getCorrelationId(),
     };

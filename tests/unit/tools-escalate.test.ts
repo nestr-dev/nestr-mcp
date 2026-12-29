@@ -32,6 +32,7 @@ describe("nestr_escalate_to_support", () => {
     const result = await handleToolCall(client, "nestr_escalate_to_support", {
       threadId: "t1",
       reason: "they asked for a person",
+      confirm: true,
     });
     expect(result.isError).toBeFalsy();
     return JSON.parse(result.content[0].text) as { message: string };
@@ -67,14 +68,16 @@ describe("nestr_escalate_to_support", () => {
 
 // Escalating unasked queued threads a colleague then found already solved. Only an explicit
 // request for a human skips the offer; everything else waits for the person's yes.
+// The tool enforces it with `confirm` (see tools-guidance-hints.test.ts); the description says what it records.
 describe("nestr_escalate_to_support description", () => {
-  const description = toolDefinitions.find((t) => t.name === "nestr_escalate_to_support")!.description;
+  const tool = toolDefinitions.find((t) => t.name === "nestr_escalate_to_support")!;
 
-  it("escalates unasked only when the person asks for a human", () => {
-    expect(description).toContain("straight away only when the person explicitly asks for a human");
+  it("says who it is for", () => {
+    expect(tool.description).toContain("asks for a human, or accepts the offer of one");
   });
 
-  it("otherwise offers first and waits for a yes", () => {
-    expect(description).toContain("OFFER to bring someone in and call this only after they say yes");
+  it("says what confirm states", () => {
+    const { confirm } = tool.inputSchema.properties as unknown as { confirm: { description: string } };
+    expect(confirm.description).toContain("asked for a human or said yes to the offer");
   });
 });

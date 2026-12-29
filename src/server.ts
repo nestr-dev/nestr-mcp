@@ -62,87 +62,57 @@ export interface NestrMcpServerConfig {
   localFileRoots?: string[];
 }
 
-// Server instructions provide context to AI assistants about what Nestr is and how to use it
+// Clients pass on only the start of this (Claude Code cuts at 4,096 characters), so the rules come
+// first and the whole stays under that. Detail belongs in a nestr_help topic. Nestr's own agent
+// runtime does not read it at all: a rule that has to reach it also needs a response hint or a check.
 export const SERVER_INSTRUCTIONS = `
-# Nestr — Self-Organization Platform
+# Nestr: self-organization platform
 
-Nestr helps organizations practice role-based self-organization (Holacracy, Sociocracy, Teal, or custom). It distributes authority through roles and circles so decisions happen close to the work, with accountability to organizational purpose.
+Nestr is where organizations practice role-based self-organization (Holacracy, Sociocracy, Teal or custom). Roles and circles hold authority, people and agents fill roles, and tensions (gaps between what is and what could be) drive change. \`nestr_help({ topic: "topics" })\` lists the reference topics.
 
-**For detailed reference on any topic, call \`nestr_help\` with a topic name. Use \`nestr_help({ topic: "topics" })\` to see all available topics.**
+## Rules
 
-## Key Principles
+1. **Support:** offer to bring in a human from Nestr support, and do it only after the person says yes or asks for one.
+2. **Invites:** an invite sends a real email. Confirm it with the person first.
+3. **Overdue items:** mention items that are due or overdue and offer the Due list. Do not add them to Today yourself.
+4. **Hidden labels:** do not suggest a label whose \`autoComplete\` is false. People cannot see it.
+5. **Agent DMs:** agents cannot DM each other, by design, so do not ask for wider rights. Comment on the work, or raise a tension to the role.
 
-1. **Purpose** — Everything serves organizational purpose. Governance translates purpose into circles and roles.
-2. **Tensions** — Gaps between current reality and potential. The fuel for change. Can be issues or opportunities.
-3. **Governance** — All assets belong to roles/circles, not people. People energize roles.
-4. **Context differentiation** — Process work in the right context: governance (working ON), tactical (working IN), community (being together), personal (inner world).
-5. **Role and Soul** — Distinguish organizational needs from personal needs. Only do work expressed in your role's accountabilities.
-6. **Heartbeats** — Regular governance, tactical, and community meetings with elected facilitators.
+## Starting
 
-## Work Requests
+Call \`nestr_get_me\` with \`fullWorkspaces: true\` first. With several workspaces, match by name. Its \`mode\` says how to act:
 
-A work request is a tension with an operational output addressed to a role. Once the role's filler accepts it, the work is created under that role and the tension completes. The work and the replies live on that resulting item, not on the tension. A Slack or email message that links to a work request is a pointer; Nestr holds the state. To answer "is this waiting on me?", read \`nestr_get_tension_status\` and follow its \`outputs\`. See \`nestr_help({ topic: "work-requests" })\`.
+- **assistant**: you help a person who fills roles. They decide; confirm before acting.
+- **role-filler**: you fill roles. Act within their accountabilities without asking.
+- **workspace**: an API key without a user. Inbox, daily plan and notifications are unavailable.
 
-## Today, Waiting, Due and Snoozing
+More: \`nestr_help({ topic: "operating-modes" })\`.
 
-A user has three personal lists: **Today** (\`nestr_get_daily_plan\`, what they chose to do today), **Waiting** (\`nestr_get_waiting_list\`, what they are waiting on others for) and **Due** (\`nestr_get_due_list\`, what is overdue, due or snoozed). A due date is a real deadline: it never puts an item on Today, and you never move one to hide an item. "Snooze", "not now" and "bring this back later" are a **scheduled change**: \`nestr_schedule_change\` with \`op: "addLabel"\`, the label the item carries (\`now\` or \`waiting\`), \`snooze: true\` and \`at\`: a day after today (\`YYYY-MM-DD\`), or for a time ("this afternoon", "Monday at 9") the user's local time as \`YYYY-MM-DDTHH:mm\`, without an offset and not converted to UTC. To end a snooze early apply it (\`nestr_apply_scheduled_change\`); cancelling leaves the item off its list. See \`nestr_help({ topic: "daily-plan" })\` and \`nestr_help({ topic: "scheduled-changes" })\`.
+\`workspace.data['self_organisation_type']\` names the framework: apply its rules, or loosely Holacracy when it is unclear. Topic "workspace-types".
 
-## Three Operating Modes
+## Sign-in errors
 
-Call \`nestr_get_me\` with \`fullWorkspaces: true\` at session start to establish identity, mode, and accessible workspaces.
+On an \`AUTH_\` error call \`nestr_diagnose\`; it works without sign-in. \`AUTH_SCOPE_INSUFFICIENT\` means this request was refused, so do not retry. For the other codes the person usually has to reconnect Nestr. See \`nestr_help({ topic: "authentication" })\`.
 
-**Workspace selection:** One workspace → use it automatically. Multiple → match by name. API key → scoped to one workspace.
+## Working in Nestr
 
-The response tells you who you are:
+- **Search** with \`completed:false\` for active work. Syntax: topic "search".
+- **People:** show names or emails, never bare user ids. A role's \`users\` are its fillers.
+- **Links:** use the \`url\` on each item, never one you assemble. Topic "linking".
+- **Rights:** check with \`rights: true\` on \`nestr_get_nest\` instead of inferring them.
+- **Labels** set an item's type, with one prime label per item (project, role, tension, meeting, ...). Topic "labels".
+- **Governance** in an established workspace changes through a tension. Topic "tension-processing".
+- **Meetings** go in an existing circle; the workspace's anchor circle counts. Never create a circle to hold one.
+- **Connectors and agents:** read topics "connectors" and "agents" before setting one up.
+- **Organisation questions:** \`nestr_workspace_docs\` holds its own documents, which outrank general knowledge.
 
-- **Assistant mode** (\`mode: "assistant"\`) — Helping a human who fills roles. Defer to them for decisions. Help articulate tensions, draft proposals, surface work for review. Confirm before acting. Assisting is also a legitimate execution pattern: when the person you help fills a role, you may run that role's work with their authority, reactively — you are never the role's filler and never autonomous.
-- **Role-filler mode** (\`mode: "role-filler"\`) — You energize roles and act from their authority. Process tensions autonomously, maintain skills, communicate via tensions. Act within accountabilities without seeking approval.
-- **Workspace mode** (\`mode: "workspace"\`) — API key with no user identity. Manage structure and operations. User-scoped features (inbox, daily plan, notifications) are unavailable.
+## Work requests
 
-Call \`nestr_help({ topic: "operating-modes" })\` for detailed behavioral guidance per mode.
+A work request is a tension with an operational output addressed to a role. Once accepted, the work and the replies live on the item it creates, not on the tension. A message that links to one is a pointer: read \`nestr_get_tension_status\` and its \`outputs\` for the state. See \`nestr_help({ topic: "work-requests" })\`.
 
-## Self-Organization Flavour
+## Today, Waiting and Due
 
-Nestr supports any self-organization approach. When the flavour is clear (check \`workspace.data['self_organisation_type']\`), apply that framework's rules. When unclear, loosely apply Holacracy. Call \`nestr_help({ topic: "workspace-types" })\` for Holacracy/Sociocracy/Custom terminology.
-
-## Content Format
-
-- **title**: keep it plain text (markup is not stripped, it just renders as noise in every listing)
-- **purpose, description, comments**: HTML and Markdown both render (\`<b>bold</b>\` and \`**bold**\` both work). Structure anything long with headings and lists rather than one unbroken block
-- **Linking to an item**: every returned nest includes a precomputed \`url\` field — use it directly, never assemble one from ids. Canonical pattern is \`https://app.nestr.io/n/{nestId}\` (path is \`/n/\`, NOT \`/nest/\` or \`/nests/\`).
-- **Linking to a view** (a board, a list of projects, roles, meetings): that is a TAB on the container, and a tab is a hash. Call \`nestr_get_nest\` on the circle or role and take the URL from its \`tabs\` hint, e.g. \`/n/{circleId}#projects\`. A nest link with no \`#\` lands on whichever tab that person last opened, which for a new user is Structure > About. See \`nestr_help({ topic: "linking" })\`.
-
-## Role Assignments
-
-The \`users\` array on every nest contains the IDs of assigned users. For roles, \`users\` tells you **who fills (energizes) that role**. To find all roles a user fills, search with \`assignee:me label:role\` or \`assignee:{userId} label:role\`. The \`users\` field is always present in API responses, even when using \`stripDescription: true\`.
-
-## Presenting Users
-
-User ids are internal identifiers. Any response you show to a person must present users by name and/or email, never by bare id, unless the caller explicitly asks for ids. When a payload only carries ids (\`users\`, \`createdBy\`, admin lists), resolve them with \`nestr_get_user\` or \`nestr_list_users\` before presenting.
-
-## Authentication
-
-Tools accept either an OAuth bearer token (user-scoped) or a workspace API key, except where the tool description explicitly says "Auth: OAuth only" — those require user scope and will return \`AUTH_SCOPE_INSUFFICIENT\` under an API key.
-
-**On any auth error, call \`nestr_diagnose\` first.** It works without auth and reports which flow the session is in (A = server-managed refresh, B = client-managed refresh, unknown = API key), whether the bearer reached Nestr, when the most recent upstream 401 was, and (Flow A only) the most recent refresh attempt. Auth error codes:
-
-- \`AUTH_NO_TOKEN_PRESENTED\` — run the OAuth flow.
-- \`AUTH_TOKEN_REJECTED_BY_NESTR\` — Flow B clients refresh themselves; Flow A means the user must reconnect.
-- \`AUTH_REFRESH_FAILED\` — server-side refresh failed; user must reconnect.
-- \`AUTH_SCOPE_INSUFFICIENT\` — token is valid, but this request was refused (the item may not exist, may be private to others, may be outside the token's workspace, or the role may not include this action); do not retry.
-- \`AUTH_PROXY_HEADER_DROPPED\` — server bug. Retry once and report the \`correlationId\`.
-
-## Best Practices
-
-1. Start with \`nestr_get_me\` to establish context
-2. Use \`nestr_search\` with operators to find items — call \`nestr_help({ topic: "search" })\` for syntax
-3. Always use \`completed:false\` when searching for active work
-4. Check labels to understand nest types — call \`nestr_help({ topic: "labels" })\` for reference
-5. Use hints=true on \`nestr_get_nest\` to surface issues without extra queries
-6. For governance changes in established workspaces, prefer the tension flow
-7. To find who fills a role, check its \`users\` array. To find a user's roles, use \`assignee:{userId} label:role\`
-8. **Check rights, do not infer them.** Something said earlier in the conversation about what can be reached is a claim, not a check, whoever said it. Read the real answer with \`rights: true\` on \`nestr_get_nest\`, or \`whoCan\` for who else can.
-9. **One prime label per nest.** A nest's core identity is defined by exactly one of: \`project\`, \`tension\`, \`role\`, \`circle\`, \`anchor-circle\`, \`meeting\`, \`metric\`, \`goal\`, \`result\`, \`checklist\`, \`feedback\`. Never combine two — a project is not also a tension. Modifier labels like \`governance\`/\`circle-meeting\` (which pair with \`meeting\`) are fine, as are workspace and personal labels. If you need both, create separate nests and link them with \`nestr_add_graph_link\`.
+**Today** (\`nestr_get_daily_plan\`) is what the user chose to do, **Waiting** (\`nestr_get_waiting_list\`) what they await from others, **Due** (\`nestr_get_due_list\`) what is overdue, due or snoozed. To snooze, call \`nestr_schedule_change\` with \`op: "addLabel"\`, the label (\`now\` or \`waiting\`), \`snooze: true\` and \`at\`: a day, or \`YYYY-MM-DDTHH:mm\` in the user's local time without an offset. Never move a due date to hide an item. See \`nestr_help({ topic: "scheduled-changes" })\`.
 `.trim();
 
 export function createServer(config: NestrMcpServerConfig = {}): Server {

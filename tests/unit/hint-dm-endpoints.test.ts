@@ -34,6 +34,18 @@ describe("DM hint endpoints translate to tool calls", () => {
     expect(call?.parametersExample).toEqual({ postId: "p9" });
   });
 
+  it("says the escalation call also needs confirm, without answering it for the caller", () => {
+    const call = translateEndpoint({
+      purpose: "Bring in a human",
+      method: "POST",
+      path: "/api/users/me/dm/t1/escalate",
+      body: { reason: "stuck" },
+    } as never);
+    expect(call?.tool).toBe("nestr_escalate_to_support");
+    expect(call?.parametersExample).not.toHaveProperty("confirm");
+    expect(call?.notes).toMatch(/confirm: true.*asked for a human or said yes/);
+  });
+
   it("keeps GET and PATCH on a thread apart", () => {
     const get = translateEndpoint({ method: "GET", path: "/api/users/me/dm/t1" } as never);
     const patch = translateEndpoint({ method: "PATCH", path: "/api/users/me/dm/t1" } as never);

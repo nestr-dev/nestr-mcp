@@ -275,7 +275,7 @@ describe("proposal part tools say how a removal reads", () => {
     expect(describing("nestr_delete_tension_part_child")).toMatch(/removed: true/);
     expect(describing("nestr_delete_tension_part_child")).toMatch(/the proposal added is dropped/);
     // "Send the list with the item" reads as that item alone, which would drop the rest.
-    expect(describing("nestr_delete_tension_part_child")).toMatch(/send the full list again, including that item/);
+    expect(describing("nestr_delete_tension_part_child")).toMatch(/sending the full list again with that item in it/i);
   });
 });
 
