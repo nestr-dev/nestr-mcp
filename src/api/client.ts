@@ -906,6 +906,7 @@ export interface CapacityQuery {
   nestId?: string;
   userId?: string;
   unit?: string;
+  by?: string;
   limit?: number;
 }
 

@@ -108,6 +108,14 @@ describe("capacity tools", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("get_capacity can ask for the work of one kind, and refuses another word", async () => {
+    const calls = stubApi();
+    await call("nestr_get_capacity", { workspaceId: "ws1", groupBy: "circle", unit: "percent", by: "agent" });
+    expect(calls[0].url.searchParams.get("by")).toBe("agent");
+    expect((await call("nestr_get_capacity", { workspaceId: "ws1", by: "robot" })).isError).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
   it("get_my_capacity asks for the caller, with or without a workspace", async () => {
     const calls = stubApi();
     await call("nestr_get_my_capacity", {});

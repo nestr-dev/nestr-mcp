@@ -1488,6 +1488,8 @@ const capacityDay = z.iso.date("Use a date as YYYY-MM-DD");
 const capacityUnit = z.enum(["percent", "hours", "fte"]);
 const CAPACITY_FROM_DESC = "First day, YYYY-MM-DD. Default: 30 days up to and including `to`.";
 const CAPACITY_TO_DESC = "Last day, YYYY-MM-DD, included. Default: today (UTC). A later day shows allocations ahead.";
+const CAPACITY_BY_DESC =
+  "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. A value is then that kind's part of the work in the row. Only with unit percent and without userId. Default: all work together.";
 const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
 const OWN_WORKSPACE_DESC = "Workspace ID. Can be left out when the token is limited to one workspace.";
 const CAPACITY_STATE_DESC = "room (has room), right (about right) or stretched. null clears it.";
@@ -1502,7 +1504,7 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 
 // What the report fields mean, shared by the two report tools.
 const CAPACITY_REPORT_NOTE =
-  " Effort is an estimate from activity, not hours worked: everyone's day adds up to 100%, so it never says who does too much. "
+  " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
   + "atMost: part of the allocated amount is work you cannot see, so the real amount is this or less. over is then 'at least'; "
   + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
@@ -1749,6 +1751,7 @@ export const schemas = {
     nestId: z.string().optional().describe("Only this circle and the circles in it"),
     userId: z.string().optional().describe("Only this person, or 'me'"),
     unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
+    by: z.enum(["person", "assistant", "agent"]).optional().describe(CAPACITY_BY_DESC),
     limit: z.number().int().min(1).max(500).optional().describe("Rows, 1 to 500. Default: 50."),
   }),
 
@@ -3028,6 +3031,7 @@ export const toolDefinitions = [
         nestId: { type: "string", description: "Only this circle and the circles in it" },
         userId: { type: "string", description: "Only this person, or 'me'" },
         unit: { type: "string", enum: ["percent", "hours", "fte"], description: CAPACITY_UNIT_DESC },
+        by: { type: "string", enum: ["person", "assistant", "agent"], description: CAPACITY_BY_DESC },
         limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows, 1 to 500. Default: 50." },
       },
       required: ["workspaceId"],
