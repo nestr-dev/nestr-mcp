@@ -1484,6 +1484,31 @@ const linkedUsersSchema = z.boolean().optional()
 
 const INLINE_UPLOAD_DESC = "true to upload an image (PNG, JPEG, GIF or WebP) as part of the nest's text instead of as an attachment: it stays off the attachment list, as an image pasted in Nestr does, and the response carries `markdown`, the reference to put in the description, e.g. ![shot.png](/file/download?id=FILE_ID&name=shot.png). The same image in HTML is <img src=\"/file/download?id=FILE_ID&name=shot.png\" alt=\"shot.png\">.";
 
+const capacityDay = z.iso.date("Use a date as YYYY-MM-DD");
+const capacityUnit = z.enum(["percent", "hours", "fte"]);
+const CAPACITY_FROM_DESC = "First day, YYYY-MM-DD. Default: 30 days up to and including `to`.";
+const CAPACITY_TO_DESC = "Last day, YYYY-MM-DD, included. Default: today (UTC). A later day shows allocations ahead.";
+const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
+const OWN_WORKSPACE_DESC = "Workspace ID. Can be left out when the token is limited to one workspace.";
+const CAPACITY_STATE_DESC = "room (has room), right (about right) or stretched. null clears it.";
+const AVAILABILITY_USER_DESC = "User ID, or 'me' for the person you act for";
+const AVAILABILITY_DESC =
+  "The whole list. Each entry applies from its day until the next one. percentage is 0 to 100, of weeklyHours or else a full-time week.";
+const TIME_AWAY_DESC = "The whole list of periods without any availability, last day included.";
+const ALLOCATION_ID_DESC = "Change this allocation (from nestr_list_allocations). Leave out to add one.";
+const ALLOCATION_AMOUNT_DESC = "Hours for the whole period, or a percentage of the available hours.";
+const ALLOCATION_UNIT_DESC = "What amount is in";
+const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
+
+// What the report fields mean, shared by the two report tools.
+const CAPACITY_REPORT_NOTE =
+  " Effort is an estimate from activity, not hours worked: everyone's day adds up to 100%, so it never says who does too much. "
+  + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
+  + "atMost: part of the allocated amount is work you cannot see, so the real amount is this or less. over is then 'at least'; "
+  + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
+  + "show what one person did. allocatedWithheld: allocated is left out. allocatedIncomplete: allocated totals leave out work "
+  + "you cannot see and can be too low or too high. null or missing means not shown to you or not planned, never zero.";
+
 export const schemas = {
   listWorkspaces: z.object({
     search: z.string().optional().describe("Search query to filter workspaces"),
@@ -1714,6 +1739,65 @@ export const schemas = {
     month: z.string().optional().describe("Calendar month as YYYY-MM (UTC). Default: the current month."),
     roleId: z.string().optional().describe("Another role to read, if you may. Default: the role(s) you fill."),
     circleId: z.string().optional().describe("Roles of this circle and its sub-circles, with the circle total and its share of the workspace, if you may. Not together with roleId."),
+  }),
+
+  getCapacity: z.object({
+    workspaceId: z.string().describe("Workspace ID"),
+    from: capacityDay.optional().describe(CAPACITY_FROM_DESC),
+    to: capacityDay.optional().describe(CAPACITY_TO_DESC),
+    groupBy: z.enum(["person", "role", "circle"]).optional().describe("What a row is. Default: person."),
+    nestId: z.string().optional().describe("Only this circle and the circles in it"),
+    userId: z.string().optional().describe("Only this person, or 'me'"),
+    unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
+    limit: z.number().int().min(1).max(500).optional().describe("Rows, 1 to 500. Default: 50."),
+  }),
+
+  getMyCapacity: z.object({
+    workspaceId: z.string().optional().describe(OWN_WORKSPACE_DESC),
+    from: capacityDay.optional().describe(CAPACITY_FROM_DESC),
+    to: capacityDay.optional().describe(CAPACITY_TO_DESC),
+    unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
+  }),
+
+  setCapacityState: z.object({
+    workspaceId: z.string().optional().describe(OWN_WORKSPACE_DESC),
+    value: z.enum(["room", "right", "stretched"]).nullable().describe(CAPACITY_STATE_DESC),
+  }),
+
+  getAvailability: z.object({
+    workspaceId: z.string().describe("Workspace ID"),
+    userId: z.string().describe(AVAILABILITY_USER_DESC),
+  }),
+
+  setAvailability: z.object({
+    workspaceId: z.string().describe("Workspace ID"),
+    userId: z.string().describe(AVAILABILITY_USER_DESC),
+    availability: coerceFromJson(z.array(z.strictObject({
+      from: capacityDay,
+      percentage: z.number(),
+      weeklyHours: z.number().optional(),
+    }))).optional().describe(AVAILABILITY_DESC),
+    timeAway: coerceFromJson(z.array(z.strictObject({ from: capacityDay, to: capacityDay })))
+      .optional().describe(TIME_AWAY_DESC),
+  }),
+
+  listAllocations: z.object({
+    nestId: z.string().describe("Project or to-do ID"),
+  }),
+
+  saveAllocation: z.object({
+    nestId: z.string().describe("Project or to-do ID"),
+    allocationId: z.string().optional().describe(ALLOCATION_ID_DESC),
+    userId: z.string().optional().describe("Who is allocated"),
+    amount: z.number().optional().describe(ALLOCATION_AMOUNT_DESC),
+    unit: z.enum(["hours", "percent"]).optional().describe(ALLOCATION_UNIT_DESC),
+    from: capacityDay.optional().describe("First day, YYYY-MM-DD. Default when creating: the start of the work."),
+    to: capacityDay.optional().describe("Last day, YYYY-MM-DD, included. Default when creating: the due date of the work."),
+  }),
+
+  removeAllocation: z.object({
+    nestId: z.string().describe("Project or to-do ID"),
+    allocationId: z.string().describe("Allocation id from nestr_list_allocations"),
   }),
 
   getNestMembers: z.object({
@@ -2930,6 +3014,139 @@ export const toolDefinitions = [
       },
     },
     ...readOnly("Get AI usage"),
+  },
+  {
+    name: "nestr_get_capacity",
+    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period." + CAPACITY_REPORT_NOTE,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: "Workspace ID" },
+        from: { ...CAPACITY_DATE_SCHEMA, description: CAPACITY_FROM_DESC },
+        to: { ...CAPACITY_DATE_SCHEMA, description: CAPACITY_TO_DESC },
+        groupBy: { type: "string", enum: ["person", "role", "circle"], description: "What a row is. Default: person." },
+        nestId: { type: "string", description: "Only this circle and the circles in it" },
+        userId: { type: "string", description: "Only this person, or 'me'" },
+        unit: { type: "string", enum: ["percent", "hours", "fte"], description: CAPACITY_UNIT_DESC },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows, 1 to 500. Default: 50." },
+      },
+      required: ["workspaceId"],
+    },
+    ...readOnly("Get capacity"),
+  },
+  {
+    name: "nestr_get_my_capacity",
+    description: "Your own effort by role next to your availability, state and allocations. Read-only. Needs a token that acts for one person." + CAPACITY_REPORT_NOTE,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: OWN_WORKSPACE_DESC },
+        from: { ...CAPACITY_DATE_SCHEMA, description: CAPACITY_FROM_DESC },
+        to: { ...CAPACITY_DATE_SCHEMA, description: CAPACITY_TO_DESC },
+        unit: { type: "string", enum: ["percent", "hours", "fte"], description: CAPACITY_UNIT_DESC },
+      },
+    },
+    ...readOnly("Get my capacity"),
+  },
+  {
+    name: "nestr_set_capacity_state",
+    description: "Set or clear the capacity state of the person you act for. It shows on their avatar to people who may see their capacity. Use it only when the person asks for it. Never infer a state from workload, effort, allocations or a conversation.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: OWN_WORKSPACE_DESC },
+        value: { type: ["string", "null"], enum: ["room", "right", "stretched", null], description: CAPACITY_STATE_DESC },
+      },
+      required: ["value"],
+    },
+    ...mutating("Set capacity state"),
+  },
+  {
+    name: "nestr_get_availability",
+    description: "A member's availability and time away, plus fullTimeHours of the workspace. Read-only. For the person and for workspace admins. Empty lists mean a full-time week is assumed.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: "Workspace ID" },
+        userId: { type: "string", description: AVAILABILITY_USER_DESC },
+      },
+      required: ["workspaceId", "userId"],
+    },
+    ...readOnly("Get availability"),
+  },
+  {
+    name: "nestr_set_availability",
+    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back unchanged.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        workspaceId: { type: "string", description: "Workspace ID" },
+        userId: { type: "string", description: AVAILABILITY_USER_DESC },
+        availability: {
+          type: "array",
+          description: AVAILABILITY_DESC,
+          items: {
+            type: "object",
+            properties: { from: CAPACITY_DATE_SCHEMA, percentage: { type: "number" }, weeklyHours: { type: "number" } },
+            required: ["from", "percentage"],
+          },
+        },
+        timeAway: {
+          type: "array",
+          description: TIME_AWAY_DESC,
+          items: {
+            type: "object",
+            properties: { from: CAPACITY_DATE_SCHEMA, to: CAPACITY_DATE_SCHEMA },
+            required: ["from", "to"],
+          },
+        },
+      },
+      required: ["workspaceId", "userId"],
+    },
+    ...destructive("Set availability"),
+  },
+  {
+    name: "nestr_list_allocations",
+    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. null or missing means not shown to you or not planned, never zero.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestId: { type: "string", description: "Project or to-do ID" },
+      },
+      required: ["nestId"],
+    },
+    ...readOnly("List allocations"),
+  },
+  {
+    name: "nestr_save_allocation",
+    description: "Add an allocation on a project or to-do, or change one when you pass allocationId. Adding needs userId, amount and unit. Changing updates only what you send. For whoever may change the assignees.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestId: { type: "string", description: "Project or to-do ID" },
+        allocationId: { type: "string", description: ALLOCATION_ID_DESC },
+        userId: { type: "string", description: "Who is allocated" },
+        amount: { type: "number", description: ALLOCATION_AMOUNT_DESC },
+        unit: { type: "string", enum: ["hours", "percent"], description: ALLOCATION_UNIT_DESC },
+        from: { ...CAPACITY_DATE_SCHEMA, description: "First day, YYYY-MM-DD. Default when creating: the start of the work." },
+        to: { ...CAPACITY_DATE_SCHEMA, description: "Last day, YYYY-MM-DD, included. Default when creating: the due date of the work." },
+      },
+      required: ["nestId"],
+    },
+    ...mutating("Save allocation"),
+  },
+  {
+    name: "nestr_remove_allocation",
+    description: "Remove an allocation from a project or to-do. For whoever may change the assignees.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        nestId: { type: "string", description: "Project or to-do ID" },
+        allocationId: { type: "string", description: "Allocation id from nestr_list_allocations" },
+      },
+      required: ["nestId", "allocationId"],
+    },
+    ...destructive("Remove allocation"),
   },
   {
     name: "nestr_get_nest_members",
@@ -5682,6 +5899,73 @@ async function _handleToolCall(
         }
       }
 
+      case "nestr_get_capacity": {
+        const { workspaceId, ...query } = schemas.getCapacity.parse(args);
+        return await capacityResult(() => client.getCapacity(workspaceId, query));
+      }
+
+      case "nestr_get_my_capacity": {
+        const query = schemas.getMyCapacity.parse(args);
+        return await capacityResult(() => client.getMyCapacity(query));
+      }
+
+      case "nestr_set_capacity_state": {
+        const parsed = schemas.setCapacityState.parse(args);
+        return await capacityResult(() => client.setCapacityState(parsed.value, parsed.workspaceId));
+      }
+
+      case "nestr_get_availability": {
+        const parsed = schemas.getAvailability.parse(args);
+        return await capacityResult(() => client.getAvailability(parsed.workspaceId, parsed.userId));
+      }
+
+      case "nestr_set_availability": {
+        const { workspaceId, userId, availability, timeAway } = schemas.setAvailability.parse(args);
+        if (!availability && !timeAway) {
+          return formatError({
+            error: true,
+            code: "VALIDATION",
+            message: "Send availability, timeAway or both.",
+            retryable: false,
+            hint: "nestr_get_availability gives the current lists.",
+            correlationId: getCorrelationId(),
+          });
+        }
+        return await capacityResult(async () => {
+          // The route replaces both lists, so the one not given is sent back as it is now.
+          const lists = { availability, timeAway };
+          if (!availability || !timeAway) {
+            const { data } = await client.getAvailability(workspaceId, userId);
+            lists.availability ??= data?.availability;
+            lists.timeAway ??= data?.timeAway;
+          }
+          if (!lists.availability || !lists.timeAway) {
+            throw new Error("Could not read the current availability, so nothing was saved.");
+          }
+          return client.setAvailability(workspaceId, userId, {
+            availability: lists.availability,
+            timeAway: lists.timeAway,
+          });
+        });
+      }
+
+      case "nestr_list_allocations": {
+        const parsed = schemas.listAllocations.parse(args);
+        return await capacityResult(() => client.listAllocations(parsed.nestId));
+      }
+
+      case "nestr_save_allocation": {
+        const { nestId, allocationId, ...fields } = schemas.saveAllocation.parse(args);
+        return await capacityResult(() => (allocationId
+          ? client.updateAllocation(nestId, allocationId, fields)
+          : client.createAllocation(nestId, fields)));
+      }
+
+      case "nestr_remove_allocation": {
+        const parsed = schemas.removeAllocation.parse(args);
+        return await capacityResult(() => client.removeAllocation(parsed.nestId, parsed.allocationId));
+      }
+
       case "nestr_get_nest_members": {
         const parsed = schemas.getNestMembers.parse(args);
         const members = await client.getNestMembers(parsed.nestId, {
@@ -7472,6 +7756,27 @@ export function sharedAccountNote(reach?: SharedReach | null): string {
   const agents = `${reach.agents} ${reach.agents === 1 ? "agent" : "agents"}`;
   const later = reach.growsWithMembership ? " plus anyone who joins later" : "";
   return ` Tell them first: a shared account here would be used by everyone in ${where}, ${people} and ${agents} today${later}. A personal account should be connected just for themselves. Only a service account should be shared.`;
+}
+
+async function capacityResult(run: () => Promise<unknown>): Promise<ToolResult> {
+  try {
+    return formatResult(await run());
+  } catch (error) {
+    if (!(error instanceof NestrApiError)) throw error;
+    // Below Pro is a 402 here. A 403 saying "planning" or "profile" is not about the plan.
+    if (error.status === 403 && error.code === "PLAN_REQUIRED") {
+      return formatError({ ...error.toToolError(), code: "AUTH_SCOPE_INSUFFICIENT", hint: undefined });
+    }
+    if (error.status === 409) {
+      return formatError({
+        ...error.toToolError(),
+        code: "VALIDATION",
+        retryable: false,
+        hint: "Nothing was saved. Read the current values again, check your change still fits, then send it.",
+      });
+    }
+    throw error;
+  }
 }
 
 // A change that already applied, was cancelled or failed answers 409 on every write.

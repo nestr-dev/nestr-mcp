@@ -1,0 +1,234 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { handleToolCall, toolDefinitions, READONLY_TOOL_NAMES } from "../../src/tools/index.js";
+import { NestrClient } from "../../src/api/client.js";
+
+// Each tool calls one capacity route. Who may see or change what is decided there,
+// so the routes are mocked and these tests pin what is sent and what comes back.
+
+type Reply = { status?: number; body?: unknown };
+
+function stubApi(...replies: Reply[]) {
+  const calls: { method: string; url: URL; body?: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: { method?: string; body?: string } = {}) => {
+    calls.push({
+      method: init.method || "GET",
+      url: new URL(url),
+      body: init.body ? JSON.parse(init.body) : undefined,
+    });
+    const { status = 200, body = { status: "success" } } = replies[calls.length - 1] ?? {};
+    return { ok: status < 400, status, headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body };
+  }));
+  return calls;
+}
+
+const call = async (name: string, args: Record<string, unknown>) => {
+  const client = new NestrClient({ apiKey: "t", baseUrl: "https://api.test.io/api" });
+  const res = await handleToolCall(client, name, args);
+  return { isError: res.isError === true, ...JSON.parse((res.content[0] as { text: string }).text) };
+};
+const tool = (name: string) => toolDefinitions.find((t) => t.name === name)!;
+const refusal = (status: number, message: string): Reply => ({ status, body: { status: "error", message } });
+
+const reads = ["nestr_get_capacity", "nestr_get_my_capacity", "nestr_get_availability", "nestr_list_allocations"];
+const writes = ["nestr_set_availability", "nestr_set_capacity_state", "nestr_save_allocation", "nestr_remove_allocation"];
+
+const current = {
+  availability: [{ from: "2026-01-05", percentage: 80, weeklyHours: 36 }],
+  timeAway: [{ from: "2026-02-02", to: "2026-02-06" }],
+  fullTimeHours: 40,
+};
+const currentReply = { body: { status: "success", data: current } };
+const path = "/api/workspaces/ws1/users/me/availability";
+
+describe("capacity tools", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("are annotated as reads, writes and destructive writes", () => {
+    reads.forEach((name) => expect(READONLY_TOOL_NAMES.has(name), name).toBe(true));
+    writes.forEach((name) => expect(READONLY_TOOL_NAMES.has(name), name).toBe(false));
+    const destructive = writes.filter((name) => tool(name).annotations.destructiveHint);
+    expect(destructive).toEqual(["nestr_set_availability", "nestr_remove_allocation"]);
+  });
+
+  it("says what the numbers mean and when a state may be set", () => {
+    const report = tool("nestr_get_capacity").description;
+    ["estimate", "not hours worked", "assumed", "atMost", "overPossible", "withheld",
+      "allocatedWithheld", "allocatedIncomplete", "never zero"].forEach((word) => expect(report).toContain(word));
+    expect(tool("nestr_set_capacity_state").description).toMatch(/only when the person asks/i);
+    expect(tool("nestr_set_availability").description).toMatch(/leave out is lost/i);
+    expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
+  });
+
+  it("get_capacity passes every filter and keeps meta", async () => {
+    const reply = { status: "success", meta: { from: "2026-03-01" }, data: { rows: [] } };
+    const calls = stubApi({ body: reply });
+    const result = await call("nestr_get_capacity", {
+      workspaceId: "ws1", from: "2026-03-01", to: "2026-03-31", groupBy: "role",
+      nestId: "c1", userId: "me", unit: "hours", limit: 500,
+    });
+    expect(calls[0].method).toBe("GET");
+    expect(calls[0].url.pathname).toBe("/api/workspaces/ws1/capacity");
+    expect(calls[0].url.search).toBe("?from=2026-03-01&to=2026-03-31&groupBy=role&nestId=c1&userId=me&unit=hours&limit=500");
+    expect(result.meta).toEqual(reply.meta);
+  });
+
+  it.each([
+    [{ limit: 0 }], [{ limit: 501 }], [{ limit: 1.5 }], [{ from: "March" }], [{ to: "2026-02-30" }],
+    [{ groupBy: "team" }], [{ unit: "days" }],
+  ])("get_capacity refuses %o without a call", async (args) => {
+    const calls = stubApi();
+    const result = await call("nestr_get_capacity", { workspaceId: "ws1", ...args });
+    expect(result.code).toBe("VALIDATION");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("get_my_capacity asks for the caller, with or without a workspace", async () => {
+    const calls = stubApi();
+    await call("nestr_get_my_capacity", {});
+    await call("nestr_get_my_capacity", { workspaceId: "ws1", from: "2026-03-01", unit: "fte" });
+    expect(calls[0].url.pathname + calls[0].url.search).toBe("/api/users/me/capacity");
+    expect(calls[1].url.search).toBe("?workspaceId=ws1&from=2026-03-01&unit=fte");
+  });
+
+  it.each([["room"], ["right"], ["stretched"], [null]])("set_capacity_state sends %s", async (value) => {
+    const calls = stubApi();
+    const result = await call("nestr_set_capacity_state", { workspaceId: "ws1", value });
+    expect(result.isError).toBe(false);
+    expect(calls[0].method).toBe("PUT");
+    expect(calls[0].url.pathname).toBe("/api/users/me/capacity-state");
+    expect(calls[0].body).toEqual({ workspaceId: "ws1", value });
+  });
+
+  it.each([[{}], [{ value: "busy" }]])("set_capacity_state refuses %o", async (args) => {
+    const calls = stubApi();
+    expect((await call("nestr_set_capacity_state", args)).code).toBe("VALIDATION");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("set_availability sends both lists without reading first", async () => {
+    const calls = stubApi();
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", availability: [], timeAway: "[]" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("PATCH");
+    expect(calls[0].url.pathname).toBe(path);
+    expect(calls[0].body).toEqual({ availability: [], timeAway: [] });
+  });
+
+  it.each([
+    ["availability", [{ from: "2026-04-06", percentage: 50 }], "timeAway"],
+    ["timeAway", [{ from: "2026-05-04", to: "2026-05-08" }], "availability"],
+  ] as const)("set_availability with only %s sends the other back as read", async (given, list, other) => {
+    const calls = stubApi(currentReply);
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", [given]: list });
+    expect(calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual([`GET ${path}`, `PATCH ${path}`]);
+    expect(calls[1].body).toEqual({ [given]: list, [other]: current[other] });
+  });
+
+  it("set_availability with neither list is an input error without a request", async () => {
+    const calls = stubApi();
+    const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "me" });
+    expect(result.code).toBe("VALIDATION");
+    expect(result.message).toContain("availability");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("get_availability reads one person's lists", async () => {
+    const calls = stubApi(currentReply);
+    const result = await call("nestr_get_availability", { workspaceId: "ws1", userId: "u1" });
+    expect(calls.map((c) => `${c.method} ${c.url.pathname}`))
+      .toEqual(["GET /api/workspaces/ws1/users/u1/availability"]);
+    expect(result.data).toEqual(current);
+  });
+
+  it.each([
+    ["the read fails", refusal(403, "You cannot see the availability of this person")],
+    ["the read answers without the lists", { body: { status: "success" } }],
+  ])("set_availability writes nothing when %s", async (_why, reply) => {
+    const calls = stubApi(reply);
+    const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "u1", timeAway: [] });
+    expect(result.isError).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("set_availability refuses a misspelled key in an entry", async () => {
+    const calls = stubApi();
+    const result = await call("nestr_set_availability", {
+      workspaceId: "ws1", userId: "me", availability: [{ from: "2026-04-06", percentage: 50, weeklyhours: 30 }],
+    });
+    expect(result.code).toBe("VALIDATION");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("set_availability does not retry a 409 and keeps its words", async () => {
+    const message = "Someone else is changing this too. Read it again and retry.";
+    const calls = stubApi(currentReply, refusal(409, message));
+    const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [] });
+    expect(result.message).toBe(message);
+    expect(result.retryable).toBe(false);
+    expect(result.hint).toContain("Nothing was saved");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("list_allocations reads the work's allocations", async () => {
+    const data = { allocations: [], total: 0, warnings: [], mayEdit: true };
+    const calls = stubApi({ body: { status: "success", data } });
+    const result = await call("nestr_list_allocations", { nestId: "n1" });
+    expect(calls[0].url.pathname).toBe("/api/nests/n1/allocations");
+    expect(result.data).toEqual(data);
+  });
+
+  it("save_allocation creates without an allocation id", async () => {
+    const calls = stubApi();
+    await call("nestr_save_allocation", {
+      nestId: "n1", userId: "u1", amount: 40, unit: "hours", from: "2026-03-02", to: "2026-03-13",
+    });
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].url.pathname).toBe("/api/nests/n1/allocations");
+    expect(calls[0].body).toEqual({ userId: "u1", amount: 40, unit: "hours", from: "2026-03-02", to: "2026-03-13" });
+  });
+
+  it("save_allocation changes only the given fields with an allocation id", async () => {
+    const calls = stubApi();
+    await call("nestr_save_allocation", { nestId: "n1", allocationId: "a1", amount: 50 });
+    expect(calls[0].method).toBe("PATCH");
+    expect(calls[0].url.pathname).toBe("/api/nests/n1/allocations/a1");
+    expect(calls[0].body).toEqual({ amount: 50 });
+  });
+
+  it.each([[{ unit: "fte" }], [{ from: "03/02/2026" }]])("save_allocation refuses %o", async (args) => {
+    const calls = stubApi();
+    expect((await call("nestr_save_allocation", { nestId: "n1", ...args })).code).toBe("VALIDATION");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("remove_allocation deletes that one", async () => {
+    const calls = stubApi();
+    const result = await call("nestr_remove_allocation", { nestId: "n1", allocationId: "a1" });
+    expect(calls[0].method).toBe("DELETE");
+    expect(calls[0].url.pathname).toBe("/api/nests/n1/allocations/a1");
+    expect(result.isError).toBe(false);
+  });
+
+  // The words "planning" and "profile" must not read as a plan problem.
+  it.each([
+    "Capacity planning is off for this workspace. A workspace admin can switch it on in the settings of the Capacity Insights app.",
+    "This workspace API key cannot see this. Its permission profile has to open the capacity insight for everyone.",
+  ])("keeps a 403 from reading as a missing plan: %s", async (message) => {
+    stubApi(refusal(403, message));
+    const result = await call("nestr_list_allocations", { nestId: "n1" });
+    expect(result.message).toBe(message);
+    expect(result.code).toBe("AUTH_SCOPE_INSUFFICIENT");
+    expect(result.hint).toBeUndefined();
+  });
+
+  it.each([
+    [402, "Capacity Insights is part of the Pro plan.", "PLAN_REQUIRED"],
+    [403, "The Capacity Insights app is not enabled for this workspace.", "APP_DISABLED"],
+    [404, "There is no such work", "NOT_FOUND"],
+    [422, "unit has to be hours or percent.", "VALIDATION"],
+  ])("passes a %i on as the server says it", async (status, message, code) => {
+    stubApi(refusal(status, message));
+    const result = await call("nestr_list_allocations", { nestId: "n1" });
+    expect(result).toMatchObject({ isError: true, message, code });
+  });
+});

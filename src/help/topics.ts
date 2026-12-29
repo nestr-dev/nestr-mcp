@@ -1687,6 +1687,10 @@ When a user asks about trends or patterns (e.g., "Are we getting better at gover
 
 Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own history in a dataseries field, which these tools do not return. Use \`nestr_list_series\` on the nest to find its series, \`nestr_get_series_points\` to read the dated points and \`nestr_add_series_points\` to load past values. Setting the value with \`nestr_update_nest\` records only one point, now.
 
+### Capacity
+
+The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do, and \`nestr_set_capacity_state\`, only when the person asks. A missing or null amount is not zero.
+
 ### Plan Restrictions
 
 - **All plans**: Workspace-level insights (aggregated across the whole organization)
