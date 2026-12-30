@@ -1507,10 +1507,7 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 const CAPACITY_REPORT_NOTE =
   " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together; with by, each has that kind's part of its own work instead. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
-  + "atMost: the plan includes work you cannot see, which may be part of work you can see, so allocated is the most it can be. over counts only what is certain, so it is the least it can be; "
-  + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
-  + "show what one person did. allocatedWithheld: allocated is left out. allocatedIncomplete: allocated totals leave out work "
-  + "you cannot see and can be too low or too high. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
+  + "Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity. Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 
 export const schemas = {
   listWorkspaces: z.object({

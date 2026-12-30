@@ -56,11 +56,10 @@ describe("capacity tools", () => {
 
   it("says what the numbers mean and when a state may be set", () => {
     const report = tool("nestr_get_capacity").description;
-    ["estimate", "not hours worked", "assumed", "atMost", "overPossible", "withheld",
-      "allocatedWithheld", "allocatedIncomplete", "never zero"].forEach((word) => expect(report).toContain(word));
+    ["estimate", "not hours worked", "assumed", "the same for everyone",
+      "as other work", "never zero"].forEach((word) => expect(report).toContain(word));
     expect(tool("nestr_set_capacity_state").description).toMatch(/only when the person asks/i);
     expect(tool("nestr_set_capacity_state").description).toMatch(/never infer a state/i);
-    expect(report).toMatch(/atMost:.*the most it can be.*over.*the least it can be/);
     expect(tool("nestr_set_availability").description).toMatch(/leave out is lost/i);
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
