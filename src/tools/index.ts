@@ -1774,7 +1774,7 @@ export const schemas = {
     userId: z.string().describe(AVAILABILITY_USER_DESC),
   }),
 
-  // Strict, because without a misspelled version a change by someone else would be overwritten.
+  // Strict, because a misspelled version would be dropped and a change by someone else overwritten.
   setAvailability: z.strictObject({
     workspaceId: z.string().describe("Workspace ID"),
     userId: z.string().describe(AVAILABILITY_USER_DESC),
