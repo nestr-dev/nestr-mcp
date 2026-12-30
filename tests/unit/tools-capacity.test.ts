@@ -50,7 +50,7 @@ describe("capacity tools", () => {
     expect(destructive).toEqual(["nestr_set_availability", "nestr_remove_allocation"]);
   });
 
-  it.each(["nestr_set_capacity_state", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
+  it.each(["nestr_get_my_capacity", "nestr_set_capacity_state", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
     expect(tool(name).inputSchema).toHaveProperty("additionalProperties", false);
   });
 
@@ -70,6 +70,19 @@ describe("capacity tools", () => {
     expect(all).toContain("With by, each percentage is that kind's part of the work in its own row instead");
     expect(mine).toContain("In percent, each role has its share of your own time");
     expect(mine).not.toMatch(/\bby, each|share of all work/);
+  });
+
+  it("speaks of the totals and the people of others only where there are any", () => {
+    const [all, mine] = ["nestr_get_capacity", "nestr_get_my_capacity"].map((name) => tool(name).description);
+    expect(all).not.toContain("people and totals you may see");
+    expect(mine).not.toMatch(/same for everyone|people are listed/);
+    expect(mine).toContain("as other work");
+  });
+
+  it("says who gets the warnings with hours, and that an empty version is refused", () => {
+    expect(tool("nestr_list_allocations").description).toContain("only for people whose capacity you may see");
+    const { version } = tool("nestr_set_availability").inputSchema.properties as Record<string, object>;
+    expect(version).toHaveProperty("minLength", 1);
   });
 
   it.each([

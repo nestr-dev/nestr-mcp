@@ -1508,12 +1508,13 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 const CAPACITY_PERCENT_NOTE =
   " In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. With by, each percentage is that kind's part of the work in its own row instead.";
 const MY_CAPACITY_PERCENT_NOTE = " In percent, each role has its share of your own time.";
+// What only the report about more people says.
+const CAPACITY_TOTALS_NOTE = " Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity.";
 // What the report fields mean, shared by the two.
-
 const CAPACITY_REPORT_NOTE =
   " Effort is an estimate from activity, not hours worked. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. overRole: more is allocated on work in a role than the time the person gives that role. An allocation of kind role is what is left of that time beside the work. availability.assumed: nothing was filled in, so a full-time week is assumed. "
-  + "Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity. Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
+  + "Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 
 export const schemas = {
   listWorkspaces: z.object({
@@ -3030,7 +3031,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_capacity",
-    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight." + CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
+    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). The period is in meta. A workspace API key is refused unless its permission profile opens the capacity insight." + CAPACITY_PERCENT_NOTE + CAPACITY_TOTALS_NOTE + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3119,7 +3120,7 @@ export const toolDefinitions = [
             additionalProperties: false,
           },
         },
-        version: { type: "string", description: AVAILABILITY_VERSION_DESC },
+        version: { type: "string", minLength: 1, description: AVAILABILITY_VERSION_DESC },
       },
       required: ["workspaceId", "userId"],
       additionalProperties: false,
@@ -3128,7 +3129,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_allocations",
-    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. null or missing means not shown to you or not planned, never zero. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. Warnings that give someone's hours are there only for people whose capacity you may see. null or missing means not shown to you or not planned, never zero. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
