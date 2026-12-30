@@ -1505,7 +1505,7 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 
 // What the report fields mean, shared by the two report tools.
 const CAPACITY_REPORT_NOTE =
-  " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
+  " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together; with by, each has that kind's part of its own work instead. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
   + "atMost: the plan includes work you cannot see, which may be part of work you can see, so allocated is the most it can be. over counts only what is certain, so it is the least it can be; "
   + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
@@ -1774,7 +1774,8 @@ export const schemas = {
     userId: z.string().describe(AVAILABILITY_USER_DESC),
   }),
 
-  setAvailability: z.object({
+  // Strict, because without a misspelled version a change by someone else would be overwritten.
+  setAvailability: z.strictObject({
     workspaceId: z.string().describe("Workspace ID"),
     userId: z.string().describe(AVAILABILITY_USER_DESC),
     availability: coerceFromJson(z.array(z.strictObject({
@@ -3066,6 +3067,7 @@ export const toolDefinitions = [
         value: { type: ["string", "null"], enum: ["room", "right", "stretched", null], description: CAPACITY_STATE_DESC },
       },
       required: ["value"],
+      additionalProperties: false,
     },
     ...mutating("Set capacity state"),
   },
@@ -3111,6 +3113,7 @@ export const toolDefinitions = [
         version: { type: "string", description: AVAILABILITY_VERSION_DESC },
       },
       required: ["workspaceId", "userId"],
+      additionalProperties: false,
     },
     ...destructive("Set availability"),
   },
@@ -3141,6 +3144,7 @@ export const toolDefinitions = [
         to: { ...CAPACITY_DATE_SCHEMA, description: "Last day, YYYY-MM-DD, included. Default when creating: the due date of the work." },
       },
       required: ["nestId"],
+      additionalProperties: false,
     },
     ...mutating("Save allocation"),
   },

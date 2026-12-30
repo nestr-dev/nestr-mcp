@@ -50,6 +50,10 @@ describe("capacity tools", () => {
     expect(destructive).toEqual(["nestr_set_availability", "nestr_remove_allocation"]);
   });
 
+  it.each(["nestr_set_capacity_state", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
+    expect(tool(name).inputSchema).toHaveProperty("additionalProperties", false);
+  });
+
   it("says what the numbers mean and when a state may be set", () => {
     const report = tool("nestr_get_capacity").description;
     ["estimate", "not hours worked", "assumed", "atMost", "overPossible", "withheld",
@@ -169,6 +173,13 @@ describe("capacity tools", () => {
     expect(sent).toEqual(["seen", "now"]);
   });
 
+  it("set_availability sends the version along with both lists, without reading", async () => {
+    const calls = stubApi();
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", availability: [], timeAway: [], version: "seen" });
+    expect(calls.map(({ method }) => method)).toEqual(["PATCH"]);
+    expect(calls[0].body).toEqual({ availability: [], timeAway: [], version: "seen" });
+  });
+
   it("set_availability keeps an empty list that it was not given", async () => {
     const calls = stubApi({ body: { data: { availability: [], timeAway: [] } } });
     await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: current.timeAway });
@@ -178,6 +189,7 @@ describe("capacity tools", () => {
   it.each([
     ["nestr_set_capacity_state", { workspaceId: "ws1", userId: "u1", value: "room" }, "userId"],
     ["nestr_save_allocation", { nestId: "n1", allocationID: "a1", amount: 8 }, "allocationID"],
+    ["nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [], versionId: "seen" }, "versionId"],
   ])("%s refuses an argument it does not know instead of leaving it out", async (name, args, unknown) => {
     const calls = stubApi();
     const result = await call(name, args);
@@ -200,6 +212,13 @@ describe("capacity tools", () => {
     expect(calls.map((c) => `${c.method} ${c.url.pathname}`))
       .toEqual(["GET /api/workspaces/ws1/users/u1/availability"]);
     expect(result.data).toEqual(current);
+  });
+
+  it("set_availability writes nothing when it gets availability and the read has no time away", async () => {
+    const calls = stubApi({ body: { status: "success", data: { availability: [] } } });
+    const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "u1", availability: [] });
+    expect(result.isError).toBe(true);
+    expect(calls).toHaveLength(1);
   });
 
   it.each([
