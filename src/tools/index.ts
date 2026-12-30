@@ -1503,9 +1503,14 @@ const ALLOCATION_AMOUNT_DESC = "Hours for the whole period, or a percentage of t
 const ALLOCATION_UNIT_DESC = "What amount is in";
 const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 
-// What the report fields mean, shared by the two report tools.
+// What a percentage is, for each of the two report tools.
+const CAPACITY_PERCENT_NOTE =
+  " In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. With by, each percentage is that kind's part of the work in its own row instead.";
+const MY_CAPACITY_PERCENT_NOTE = " In percent, each role has its share of your own time.";
+// What the report fields mean, shared by the two.
+
 const CAPACITY_REPORT_NOTE =
-  " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together; with by, each has that kind's part of its own work instead. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
+  " Effort is an estimate from activity, not hours worked. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
   + "Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity. Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 
@@ -1753,7 +1758,8 @@ export const schemas = {
     limit: z.number().int().min(1).max(500).optional().describe("Rows, 1 to 500. Default: 50."),
   }),
 
-  getMyCapacity: z.object({
+  // Strict, because a dropped `by` would give the time of all kinds as that of one.
+  getMyCapacity: z.strictObject({
     workspaceId: z.string().optional().describe(OWN_WORKSPACE_DESC),
     from: capacityDay.optional().describe(CAPACITY_FROM_DESC),
     to: capacityDay.optional().describe(CAPACITY_TO_DESC),
@@ -1782,7 +1788,7 @@ export const schemas = {
     }))).optional().describe(AVAILABILITY_DESC),
     timeAway: coerceFromJson(z.array(z.strictObject({ from: capacityDay, to: capacityDay })))
       .optional().describe(TIME_AWAY_DESC),
-    version: z.string().optional().describe(AVAILABILITY_VERSION_DESC),
+    version: z.string().min(1).optional().describe(AVAILABILITY_VERSION_DESC),
   }),
 
   listAllocations: z.object({
@@ -3022,7 +3028,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_capacity",
-    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight." + CAPACITY_REPORT_NOTE,
+    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight." + CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3042,7 +3048,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_my_capacity",
-    description: "Your own effort by role next to your availability, state and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + CAPACITY_REPORT_NOTE,
+    description: "Your own effort by role next to your availability, state and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + MY_CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3051,6 +3057,7 @@ export const toolDefinitions = [
         to: { ...CAPACITY_DATE_SCHEMA, description: CAPACITY_TO_DESC },
         unit: { type: "string", enum: ["percent", "hours", "fte"], description: CAPACITY_UNIT_DESC },
       },
+      additionalProperties: false,
     },
     ...readOnly("Get my capacity"),
   },
@@ -3096,6 +3103,7 @@ export const toolDefinitions = [
             type: "object",
             properties: { from: CAPACITY_DATE_SCHEMA, percentage: { type: "number" }, weeklyHours: { type: "number" } },
             required: ["from", "percentage"],
+            additionalProperties: false,
           },
         },
         timeAway: {
@@ -3105,6 +3113,7 @@ export const toolDefinitions = [
             type: "object",
             properties: { from: CAPACITY_DATE_SCHEMA, to: CAPACITY_DATE_SCHEMA },
             required: ["from", "to"],
+            additionalProperties: false,
           },
         },
         version: { type: "string", description: AVAILABILITY_VERSION_DESC },

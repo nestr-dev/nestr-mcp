@@ -64,6 +64,30 @@ describe("capacity tools", () => {
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
 
+  it("explains the percentages of a kind only where one can be asked for", () => {
+    const [all, mine] = ["nestr_get_capacity", "nestr_get_my_capacity"].map((name) => tool(name).description);
+    expect(all).toContain("In percent, roles and circles have their share of all work, by people, their AI assistants and agents together");
+    expect(all).toContain("With by, each percentage is that kind's part of the work in its own row instead");
+    expect(mine).toContain("In percent, each role has its share of your own time");
+    expect(mine).not.toMatch(/\bby, each|share of all work/);
+  });
+
+  it.each([
+    ["nestr_get_my_capacity", { by: "agent" }, "by"],
+    ["nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [], version: "" }, "version"],
+  ])("%s refuses %j before any request", async (name, args, field) => {
+    const calls = stubApi();
+    const res = await call(name, args);
+    expect(res).toMatchObject({ isError: true, code: "VALIDATION" });
+    expect(JSON.stringify(res)).toContain(field);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("set_availability advertises that its entries take nothing else either", () => {
+    const { availability, timeAway } = tool("nestr_set_availability").inputSchema.properties as Record<string, { items: object }>;
+    [availability, timeAway].forEach(({ items }) => expect(items).toHaveProperty("additionalProperties", false));
+  });
+
   // server.ts tells clients every tool takes a workspace key unless its description says this.
   it("marks exactly the tools that refuse a workspace key", () => {
     const names = [...reads, ...writes];
