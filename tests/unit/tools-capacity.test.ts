@@ -67,9 +67,9 @@ describe("capacity tools", () => {
     expect(tool("nestr_get_capacity").description).toMatch(/workspace API key is refused unless its permission profile/);
   });
 
-  it("says who may read availability and what a one-list change can overwrite", () => {
+  it("says who may read availability and how a change of someone else is kept", () => {
     expect(tool("nestr_get_availability").description).toContain("workspace admins who may see that person's capacity");
-    expect(tool("nestr_set_availability").description).toMatch(/someone else makes to the other list.*overwritten/);
+    expect(tool("nestr_set_availability").description).toMatch(/version.*refused when someone else changed/);
   });
 
   it.each(["nestr_save_allocation", "nestr_remove_allocation"])("%s refuses an empty allocationId", async (name) => {
@@ -157,6 +157,14 @@ describe("capacity tools", () => {
     await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", [given]: list });
     expect(calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual([`GET ${path}`, `PATCH ${path}`]);
     expect(calls[1].body).toEqual({ [given]: list, [other]: current[other] });
+  });
+
+  it("set_availability passes on the version it was given, else the one it read itself", async () => {
+    const calls = stubApi(...[1, 2, 3, 4].map(() => ({ body: { data: { ...current, version: "now" } } })));
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [], version: "seen" });
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [] });
+    const sent = calls.filter(({ method }) => method === "PATCH").map(({ body }) => (body as { version?: string }).version);
+    expect(sent).toEqual(["seen", "now"]);
   });
 
   it("set_availability with neither list is an input error without a request", async () => {
@@ -248,7 +256,7 @@ describe("capacity tools", () => {
   // The words "planning" and "profile" must not read as a plan problem.
   it.each([
     "Capacity planning is off for this workspace. A workspace admin can switch it on in the settings of the Capacity Insights app.",
-    "This workspace API key cannot see this. Its permission profile has to open the capacity insight for everyone.",
+    "This workspace API key cannot see this. Its permission profile has to open the capacity insight.",
   ])("keeps a 403 from reading as a missing plan: %s", async (message) => {
     stubApi(refusal(403, message));
     const result = await call("nestr_list_allocations", { nestId: "n1" });

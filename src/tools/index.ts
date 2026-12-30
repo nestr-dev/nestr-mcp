@@ -1496,6 +1496,7 @@ const CAPACITY_STATE_DESC = "room (has room), right (about right) or stretched. 
 const AVAILABILITY_USER_DESC = "User ID, or 'me' for the person you act for";
 const AVAILABILITY_DESC =
   "The whole list. Each entry applies from its day until the next one. percentage is 0 to 100, of weeklyHours or else a full-time week.";
+const AVAILABILITY_VERSION_DESC = "The version from nestr_get_availability. Send it when you built the lists from what you read there.";
 const TIME_AWAY_DESC = "The whole list of periods without any availability, last day included.";
 const ALLOCATION_ID_DESC = "Change this allocation (from nestr_list_allocations). Leave out to add one.";
 const ALLOCATION_AMOUNT_DESC = "Hours for the whole period, or a percentage of the available hours.";
@@ -1509,7 +1510,7 @@ const CAPACITY_REPORT_NOTE =
   + "atMost: part of the allocated amount is work you cannot see, so the real amount is this or less. over is then 'at least'; "
   + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
   + "show what one person did. allocatedWithheld: allocated is left out. allocatedIncomplete: allocated totals leave out work "
-  + "you cannot see and can be too low or too high. null or missing means not shown to you or not planned, never zero.";
+  + "you cannot see and can be too low or too high. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 
 export const schemas = {
   listWorkspaces: z.object({
@@ -1782,6 +1783,7 @@ export const schemas = {
     }))).optional().describe(AVAILABILITY_DESC),
     timeAway: coerceFromJson(z.array(z.strictObject({ from: capacityDay, to: capacityDay })))
       .optional().describe(TIME_AWAY_DESC),
+    version: z.string().optional().describe(AVAILABILITY_VERSION_DESC),
   }),
 
   listAllocations: z.object({
@@ -3020,7 +3022,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_capacity",
-    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight for everyone." + CAPACITY_REPORT_NOTE,
+    description: "Where effort went and who is allocated how much, by person, role or circle. Read-only. Needs the Capacity Insights app (Pro). You get the people and totals you may see; meta names the period. A workspace API key is refused unless its permission profile opens the capacity insight." + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3080,7 +3082,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_availability",
-    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back as it is, so a change someone else makes to the other list at that moment is overwritten. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back as it is. With the version you read, the change is refused when someone else changed them since: read again and redo it. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3104,6 +3106,7 @@ export const toolDefinitions = [
             required: ["from", "to"],
           },
         },
+        version: { type: "string", description: AVAILABILITY_VERSION_DESC },
       },
       required: ["workspaceId", "userId"],
     },
@@ -5924,7 +5927,7 @@ async function _handleToolCall(
       }
 
       case "nestr_set_availability": {
-        const { workspaceId, userId, availability, timeAway } = schemas.setAvailability.parse(args);
+        const { workspaceId, userId, availability, timeAway, version } = schemas.setAvailability.parse(args);
         if (!availability && !timeAway) {
           return formatError({
             error: true,
@@ -5937,11 +5940,12 @@ async function _handleToolCall(
         }
         return await capacityResult(async () => {
           // The route replaces both lists, so the one not given is sent back as it is now.
-          const lists = { availability, timeAway };
+          const lists = { availability, timeAway, version };
           if (!availability || !timeAway) {
             const { data } = await client.getAvailability(workspaceId, userId);
             lists.availability ??= data?.availability;
             lists.timeAway ??= data?.timeAway;
+            lists.version ??= data?.version;
           }
           if (!lists.availability || !lists.timeAway) {
             throw new Error("Could not read the current availability, so nothing was saved.");
@@ -5949,6 +5953,7 @@ async function _handleToolCall(
           return client.setAvailability(workspaceId, userId, {
             availability: lists.availability,
             timeAway: lists.timeAway,
+            version: lists.version,
           });
         });
       }

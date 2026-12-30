@@ -913,6 +913,7 @@ export interface CapacityQuery {
 export interface Availability {
   availability: { from: string; percentage: number; weeklyHours?: number }[];
   timeAway: { from: string; to: string }[];
+  version?: string;
 }
 
 export interface AllocationFields {
