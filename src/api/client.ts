@@ -907,6 +907,7 @@ export interface CapacityQuery {
   userId?: string;
   unit?: string;
   by?: string;
+  step?: string;
   limit?: number;
 }
 

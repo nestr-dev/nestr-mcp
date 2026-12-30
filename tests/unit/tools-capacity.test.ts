@@ -119,17 +119,17 @@ describe("capacity tools", () => {
     const calls = stubApi({ body: reply });
     const result = await call("nestr_get_capacity", {
       workspaceId: "ws1", from: "2026-03-01", to: "2026-03-31", groupBy: "role",
-      nestId: "c1", userId: "me", unit: "hours", limit: 500,
+      nestId: "c1", userId: "me", unit: "hours", step: "month", limit: 500,
     });
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url.pathname).toBe("/api/workspaces/ws1/capacity");
-    expect(calls[0].url.search).toBe("?from=2026-03-01&to=2026-03-31&groupBy=role&nestId=c1&userId=me&unit=hours&limit=500");
+    expect(calls[0].url.search).toBe("?from=2026-03-01&to=2026-03-31&groupBy=role&nestId=c1&userId=me&unit=hours&step=month&limit=500");
     expect(result.meta).toEqual(reply.meta);
   });
 
   it.each([
     [{ limit: 0 }], [{ limit: 501 }], [{ limit: 1.5 }], [{ from: "March" }], [{ to: "2026-02-30" }],
-    [{ groupBy: "team" }], [{ unit: "days" }],
+    [{ groupBy: "team" }], [{ unit: "days" }], [{ step: "year" }],
   ])("get_capacity refuses %o without a call", async (args) => {
     const calls = stubApi();
     const result = await call("nestr_get_capacity", { workspaceId: "ws1", ...args });

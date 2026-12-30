@@ -1488,6 +1488,7 @@ const capacityDay = z.iso.date("Use a date as YYYY-MM-DD");
 const capacityUnit = z.enum(["percent", "hours", "fte"]);
 const CAPACITY_FROM_DESC = "First day, YYYY-MM-DD. Default: 30 days up to and including `to`.";
 const CAPACITY_TO_DESC = "Last day, YYYY-MM-DD, included. Default: today (UTC). A later day shows allocations ahead.";
+const CAPACITY_STEP_DESC = "What one point of the series covers. Default: a day, or a week for a period of over 93 days, which is never per day.";
 const CAPACITY_BY_DESC =
   "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. Every percentage is then that kind's part of the work in its own row. Without by it is the row's share of all work. Only with unit percent and without userId.";
 const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
@@ -1511,7 +1512,7 @@ const MY_CAPACITY_PERCENT_NOTE = " In percent, each role has its share of your o
 
 const CAPACITY_REPORT_NOTE =
   " Effort is an estimate from activity, not hours worked. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
-  + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
+  + "over comes only from allocations. overRole: more is allocated on work in a role than the time the person gives that role. An allocation of kind role is what is left of that time beside the work. availability.assumed: nothing was filled in, so a full-time week is assumed. "
   + "Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity. Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 
 export const schemas = {
@@ -1755,6 +1756,7 @@ export const schemas = {
     userId: z.string().optional().describe("Only this person, or 'me'"),
     unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
     by: z.enum(["person", "assistant", "agent"]).optional().describe(CAPACITY_BY_DESC),
+    step: z.enum(["day", "week", "month"]).optional().describe(CAPACITY_STEP_DESC),
     limit: z.number().int().min(1).max(500).optional().describe("Rows, 1 to 500. Default: 50."),
   }),
 
@@ -3040,6 +3042,7 @@ export const toolDefinitions = [
         userId: { type: "string", description: "Only this person, or 'me'" },
         unit: { type: "string", enum: ["percent", "hours", "fte"], description: CAPACITY_UNIT_DESC },
         by: { type: "string", enum: ["person", "assistant", "agent"], description: CAPACITY_BY_DESC },
+        step: { type: "string", enum: ["day", "week", "month"], description: CAPACITY_STEP_DESC },
         limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows, 1 to 500. Default: 50." },
       },
       required: ["workspaceId"],
