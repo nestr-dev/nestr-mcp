@@ -55,6 +55,8 @@ describe("capacity tools", () => {
     ["estimate", "not hours worked", "assumed", "atMost", "overPossible", "withheld",
       "allocatedWithheld", "allocatedIncomplete", "never zero"].forEach((word) => expect(report).toContain(word));
     expect(tool("nestr_set_capacity_state").description).toMatch(/only when the person asks/i);
+    expect(tool("nestr_set_capacity_state").description).toMatch(/never infer a state/i);
+    expect(report).toMatch(/atMost:.*the most it can be.*over.*the least it can be/);
     expect(tool("nestr_set_availability").description).toMatch(/leave out is lost/i);
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
@@ -167,6 +169,23 @@ describe("capacity tools", () => {
     expect(sent).toEqual(["seen", "now"]);
   });
 
+  it("set_availability keeps an empty list that it was not given", async () => {
+    const calls = stubApi({ body: { data: { availability: [], timeAway: [] } } });
+    await call("nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: current.timeAway });
+    expect(calls[1].body).toEqual({ availability: [], timeAway: current.timeAway });
+  });
+
+  it.each([
+    ["nestr_set_capacity_state", { workspaceId: "ws1", userId: "u1", value: "room" }, "userId"],
+    ["nestr_save_allocation", { nestId: "n1", allocationID: "a1", amount: 8 }, "allocationID"],
+  ])("%s refuses an argument it does not know instead of leaving it out", async (name, args, unknown) => {
+    const calls = stubApi();
+    const result = await call(name, args);
+    expect(result.code).toBe("VALIDATION");
+    expect(result.message).toContain(unknown);
+    expect(calls).toHaveLength(0);
+  });
+
   it("set_availability with neither list is an input error without a request", async () => {
     const calls = stubApi();
     const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "me" });
@@ -186,6 +205,7 @@ describe("capacity tools", () => {
   it.each([
     ["the read fails", refusal(403, "You cannot see the availability of this person")],
     ["the read answers without the lists", { body: { status: "success" } }],
+    ["the read answers with only the other list", { body: { status: "success", data: { timeAway: [] } } }],
   ])("set_availability writes nothing when %s", async (_why, reply) => {
     const calls = stubApi(reply);
     const result = await call("nestr_set_availability", { workspaceId: "ws1", userId: "u1", timeAway: [] });

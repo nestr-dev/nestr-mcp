@@ -1689,13 +1689,13 @@ Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own hi
 
 ### Capacity
 
-The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do, and \`nestr_set_capacity_state\`, only when the person asks. A missing or null amount is not zero.
+The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do, and \`nestr_set_capacity_state\`, only when the person asks. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together.
 
 ### Plan Restrictions
 
 - **All plans**: Workspace-level insights (aggregated across the whole organization)
 - **Pro plan only**: Circle-level insights (\`nestId\` parameter), personal insights (\`userId: "me"\`) and comparing circles side by side (\`nestr_compare_insight_circles\`). Below Pro these return a 402 whose message names what Pro adds; offer that to the person rather than reporting a dead end.
-- \`userId\` and \`nestId\` cannot be combined — user metrics are always workspace-level.`,
+- In the insights tools \`userId\` and \`nestId\` cannot be combined — user metrics are always workspace-level.`,
 
   "api-surface": `## Checking whether the API has something
 

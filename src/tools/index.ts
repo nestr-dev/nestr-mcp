@@ -1489,7 +1489,7 @@ const capacityUnit = z.enum(["percent", "hours", "fte"]);
 const CAPACITY_FROM_DESC = "First day, YYYY-MM-DD. Default: 30 days up to and including `to`.";
 const CAPACITY_TO_DESC = "Last day, YYYY-MM-DD, included. Default: today (UTC). A later day shows allocations ahead.";
 const CAPACITY_BY_DESC =
-  "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. A value is then that kind's part of the work in the row. Only with unit percent and without userId. Default: all work together.";
+  "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. Every percentage is then that kind's part of the work in its own row. Without by it is the row's share of all work. Only with unit percent and without userId.";
 const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
 const OWN_WORKSPACE_DESC = "Workspace ID. Can be left out when the token is limited to one workspace.";
 const CAPACITY_STATE_DESC = "room (has room), right (about right) or stretched. null clears it.";
@@ -1507,7 +1507,7 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 const CAPACITY_REPORT_NOTE =
   " Effort is an estimate from activity, not hours worked. In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
   + "over comes only from allocations. availability.assumed: nothing was filled in, so a full-time week is assumed. "
-  + "atMost: part of the allocated amount is work you cannot see, so the real amount is this or less. over is then 'at least'; "
+  + "atMost: the plan includes work you cannot see, which may be part of work you can see, so allocated is the most it can be. over counts only what is certain, so it is the least it can be; "
   + "overPossible: maybe over, depending on work you cannot see. withheld and incomplete: effort left out so a total cannot "
   + "show what one person did. allocatedWithheld: allocated is left out. allocatedIncomplete: allocated totals leave out work "
   + "you cannot see and can be too low or too high. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
@@ -1763,7 +1763,8 @@ export const schemas = {
     unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
   }),
 
-  setCapacityState: z.object({
+  // Strict, because a dropped userId would set the state of the wrong person.
+  setCapacityState: z.strictObject({
     workspaceId: z.string().optional().describe(OWN_WORKSPACE_DESC),
     value: z.enum(["room", "right", "stretched"]).nullable().describe(CAPACITY_STATE_DESC),
   }),
@@ -1790,7 +1791,8 @@ export const schemas = {
     nestId: z.string().describe("Project or to-do ID"),
   }),
 
-  saveAllocation: z.object({
+  // Strict, because a misspelled allocationId would add a second allocation.
+  saveAllocation: z.strictObject({
     nestId: z.string().describe("Project or to-do ID"),
     allocationId: z.string().min(1).optional().describe(ALLOCATION_ID_DESC),
     userId: z.string().optional().describe("Who is allocated"),
