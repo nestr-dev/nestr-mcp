@@ -216,6 +216,7 @@ describe("capacity tools", () => {
   });
 
   it.each([
+    ["nestr_get_capacity", { workspaceId: "ws1", circleId: "c1" }, "circleId"],
     ["nestr_save_allocation", { nestId: "n1", allocationID: "a1", amount: 8 }, "allocationID"],
     ["nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [], versionId: "seen" }, "versionId"],
   ])("%s refuses an argument it does not know instead of leaving it out", async (name, args, unknown) => {
@@ -355,5 +356,29 @@ describe("capacity tools", () => {
     const result = await call(tool, args);
     expect(result).toMatchObject({ isError: true, message, code: "APP_DISABLED", retryable: false });
     expect(result.hint).toContain("not available for this workspace yet");
+  });
+
+  it.each([
+    ["nestr_get_capacity", { workspaceId: "ws1" }],
+    ["nestr_get_my_capacity", { workspaceId: "ws1" }],
+    ["nestr_get_availability", { workspaceId: "ws1", userId: "u1" }],
+    ["nestr_list_allocations", { nestId: "n1" }],
+  ])("%s points to the other insights tools when a workspace does not have it", async (tool, args) => {
+    stubApi(refusal(403, "This is not available for this workspace.", "feature-off"));
+    const { hint } = await call(tool, args);
+    expect(hint).toContain("other insights tools");
+    expect(hint).not.toContain("Nothing was saved");
+  });
+
+  it.each([
+    ["nestr_set_availability", { workspaceId: "ws1", userId: "u1", availability: [], timeAway: [], version: "v1" }],
+    ["nestr_save_allocation", { nestId: "n1", userId: "u1", amount: 4, unit: "hours", from: "2027-01-04", to: "2027-01-08" }],
+    ["nestr_remove_allocation", { nestId: "n1", allocationId: "a1" }],
+  ])("%s says that nothing was saved when a workspace does not have it", async (tool, args) => {
+    stubApi(refusal(403, "This is not available for this workspace.", "feature-off"));
+    const result = await call(tool, args);
+    expect(result.code).toBe("APP_DISABLED");
+    expect(result.hint).toContain("Nothing was saved");
+    expect(result.hint).not.toContain("other insights tools");
   });
 });

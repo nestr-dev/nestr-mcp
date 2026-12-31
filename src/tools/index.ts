@@ -1747,7 +1747,8 @@ export const schemas = {
     circleId: z.string().optional().describe("Roles of this circle and its sub-circles, with the circle total and its share of the workspace, if you may. Not together with roleId."),
   }),
 
-  getCapacity: z.object({
+  // Strict, because a dropped filter would give the whole workspace as that circle or person.
+  getCapacity: z.strictObject({
     workspaceId: z.string().describe("Workspace ID"),
     from: capacityDay.optional().describe(CAPACITY_FROM_DESC),
     to: capacityDay.optional().describe(CAPACITY_TO_DESC),
@@ -3040,6 +3041,7 @@ export const toolDefinitions = [
         limit: { type: "integer", minimum: 1, maximum: 500, description: "Rows, 1 to 500. Default: 50." },
       },
       required: ["workspaceId"],
+      additionalProperties: false,
     },
     ...readOnly("Get capacity"),
   },
@@ -5945,7 +5947,7 @@ async function _handleToolCall(
             timeAway: lists.timeAway,
             version: lists.version,
           });
-        });
+        }, { isChange: true });
       }
 
       case "nestr_list_allocations": {
@@ -5957,12 +5959,12 @@ async function _handleToolCall(
         const { nestId, allocationId, ...fields } = schemas.saveAllocation.parse(args);
         return await capacityResult(() => (allocationId
           ? client.updateAllocation(nestId, allocationId, fields)
-          : client.createAllocation(nestId, fields)));
+          : client.createAllocation(nestId, fields)), { isChange: true });
       }
 
       case "nestr_remove_allocation": {
         const parsed = schemas.removeAllocation.parse(args);
-        return await capacityResult(() => client.removeAllocation(parsed.nestId, parsed.allocationId));
+        return await capacityResult(() => client.removeAllocation(parsed.nestId, parsed.allocationId), { isChange: true });
       }
 
       case "nestr_get_nest_members": {
@@ -7757,7 +7759,7 @@ export function sharedAccountNote(reach?: SharedReach | null): string {
   return ` Tell them first: a shared account here would be used by everyone in ${where}, ${people} and ${agents} today${later}. A personal account should be connected just for themselves. Only a service account should be shared.`;
 }
 
-async function capacityResult(run: () => Promise<unknown>): Promise<ToolResult> {
+async function capacityResult(run: () => Promise<unknown>, { isChange = false } = {}): Promise<ToolResult> {
   try {
     return formatResult(await run());
   } catch (error) {
@@ -7768,7 +7770,8 @@ async function capacityResult(run: () => Promise<unknown>): Promise<ToolResult> 
         ...error.toToolError(),
         code: "APP_DISABLED",
         retryable: false,
-        hint: "Capacity Insights is not available for this workspace yet. Nobody in it can switch it on, so do not send them to the settings, the billing page or a new sign-in. Use the other insights tools instead.",
+        hint: "Capacity Insights is not available for this workspace yet. Nobody in it can switch it on, so do not send them to the settings, the billing page or a new sign-in. "
+          + (isChange ? "Nothing was saved." : "Use the other insights tools instead."),
       });
     }
     // Below Pro is a 402 here. A 403 saying "planning" or "profile" is not about the plan.
