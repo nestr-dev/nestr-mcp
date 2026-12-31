@@ -244,8 +244,8 @@ describe("nestr_workspace_docs", () => {
       expect(def.inputSchema.required ?? []).toEqual([]);
     });
 
-    it("tells the caller to start with the bare call", () => {
-      expect(def.description).toMatch(/NO ARGUMENTS FIRST/);
+    it("says the bare call returns the index", () => {
+      expect(def.description).toMatch(/With no arguments it returns the index/);
     });
   });
 });

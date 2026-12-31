@@ -131,7 +131,7 @@ describe('nestr_vote_on_tension', () => {
 
   it('describes the comment as part of either answer, not only an objection', () => {
     const def = toolDefinitions.find((t) => t.name === 'nestr_vote_on_tension');
-    expect(def!.description).toMatch(/whichever way you answer, leave a short comment/i);
+    expect(def!.description).toMatch(/whichever way it goes, the reason goes in a comment/i);
   });
 
   it('refuses a decision that is neither answer, without calling the API', async () => {

@@ -111,7 +111,7 @@ describe("a keyword search for snoozing finds the scheduled-change tools", () =>
       const tool = toolDefinitions.find(t => { return t.name === name; });
       expect(tool, `no tool ${name}`).toBeDefined();
       expect(tool!.description, `${name} must name nestr_schedule_change as the way to snooze`)
-        .toMatch(/snooze an item off .*until a later day, use nestr_schedule_change/i);
+        .toMatch(/nestr_schedule_change can snooze an item off .*until a later day/i);
     }
   });
 

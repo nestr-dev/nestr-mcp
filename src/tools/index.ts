@@ -477,6 +477,8 @@ interface EndpointToolMapping {
   pathParamNames: readonly string[];
   /** Body fields recognized by the tool — anything else falls into `notes`. */
   bodyParams: ReadonlySet<string>;
+  /** Said beside the suggested call, for a parameter the caller has to decide on. */
+  note?: string;
   /** Fixed args added to parametersExample (e.g. { removeNest: true }). */
   extraParams?: Record<string, unknown>;
   /**
@@ -534,6 +536,7 @@ const HINT_ENDPOINT_TOOL_MAPPINGS: readonly EndpointToolMapping[] = [
     tool: "nestr_escalate_to_support",
     pathParamNames: ["threadId"],
     bodyParams: new Set(["reason"]),
+    note: "Requires confirm: true, which states that the person asked for a human or said yes to one.",
   },
   {
     method: "GET",
@@ -760,6 +763,7 @@ export function translateEndpoint(endpoint: ApiHintEndpoint): EnrichedToolCall |
         `Body fields not exposed by ${mapping.tool} (set these manually if needed): ` +
         droppedFields.join(", ");
     }
+    if (mapping.note) toolCall.notes = [toolCall.notes, mapping.note].filter(Boolean).join(". ");
     return toolCall;
   }
 
@@ -1220,7 +1224,7 @@ const changeMoment = z.string().regex(
 );
 const CHANGE_MOMENT_HELP = "A day (YYYY-MM-DD, after today in the user's time zone) applies at the start of that day. "
   + "For a time of day send YYYY-MM-DDTHH:mm in the user's own local time, without an offset: Nestr reads it in their "
-  + "time zone, so do not convert it to UTC. Later today is fine, the past is not. Add Z or an offset only for an exact "
+  + "time zone, so no conversion to UTC is needed. Later today is fine, the past is not. Add Z or an offset only for an exact "
   + "moment that was given with one";
 // "2026-12-16T15:00" as a person reads it.
 const spokenMoment = (at: string) => at.replace("T", " at ");
@@ -1285,7 +1289,7 @@ const coerceIntArray = <T extends z.ZodTypeAny>(schema: T) =>
 // endpoints honor a `sort` query param server-side (field name, '-' prefix for
 // descending) — the same fields the search `sort:` operator uses.
 const MENTION_DESC =
-  "Supports HTML and @mentions. Mentions MUST use literal curly braces: `@{userId:roleId}`, NOT `@userId`. Without braces nothing is linked and nobody is notified. Forms: `@{userId:roleId}` (preferred, names the role), `@{userId}`, `@{email}`, `@{circle}` (all fillers in the nearest ancestor circle). The second id MUST be a ROLE or CIRCLE nest, never the project, task or tension you are commenting on: the mention renders that nest's title where the role name belongs, so a project id produces 'Henk as Write a weekly blog post', which reads as though the project were his role. When you do not know which role the person is acting in, use `@{userId}` rather than substituting the nest you happen to be working on.";
+  "Supports HTML and @mentions. A mention needs literal curly braces, `@{userId:roleId}`: a bare `@userId` links nothing and notifies nobody. Forms: `@{userId:roleId}` (names the role), `@{userId}` (no role), `@{email}`, `@{circle}` (all fillers in the nearest ancestor circle). The second id is a role or circle nest. The mention renders that nest's title where the role name belongs, so a project or task id there produces 'Henk as Write a weekly blog post'.";
 
 const PRIME_LABEL_RULE =
   "At most ONE prime label per nest (project, tension, role, circle, anchor-circle, meeting, metric, goal, result, checklist, feedback, userstory, sprint, epic, milestone): they are the nest's identity and cannot coexist. Only exception: userstory may pair with project.";
@@ -1314,8 +1318,7 @@ const DUE_DESC =
 const FIELD_KEYS_DESC =
   "Keys are <labelId>.<fieldCode>, e.g. 'project.status'; the server adds the workspace prefix. A bare "
   + "code ('status') is refused with a 422 whose detail.validKeys lists the keys this nest accepts. Codes "
-  + "can contain hyphens; read them from fieldsMetaData rather than deriving them from a title. See "
-  + "nestr_help('nest-model') for how keys read back.";
+  + "can contain hyphens and often differ from the field's title; fieldsMetaData on nestr_get_nest lists them.";
 
 // Links the server writes as a by-product of another write; the API refuses them on the graph routes.
 const SERVER_OWNED_LINKS_DESC =
@@ -1333,8 +1336,7 @@ const PROXY_ASSIGN_DESC =
   + "null, or the id of the role or circle the nest already sits in, clears it. Only a nest inside a role or "
   + "circle can be proxy-assigned: one directly under a role or circle is moved instead, and the response warns. "
   + "Moving a nest under the role it is proxy-assigned to clears the proxy, since the role then holds it directly. "
-  + "Read it back as `proxyAssign` on the nest. Never write a 'proxyAssign' graph link: nestr_add_graph_link "
-  + "refuses it.";
+  + "It reads back as `proxyAssign` on the nest. nestr_add_graph_link refuses a 'proxyAssign' link.";
 
 // The editable fields of PATCH /nests/:id, shared by nestr_update_nest and
 // nestr_update_occurrence so the two cannot drift apart.
@@ -1346,7 +1348,7 @@ const nestUpdateFieldSchemas = {
   labels: coerceFromJson(z.array(z.string())).optional().describe("Label IDs to set (e.g., ['project'] to convert an item into a project)"),
   fields: coerceFromJson(z.record(z.string(), z.unknown())).optional().describe(`Field updates (e.g., { 'project.status': 'Current' }). ${FIELD_KEYS_DESC}`),
   users: coerceFromJson(z.array(z.string())).optional().describe("User IDs to assign"),
-  data: coerceFromJson(z.record(z.string(), z.unknown())).optional().describe("Key-value data store shared with Nestr internals — never overwrite existing keys. Namespace your own data under 'mcp.' (e.g., { 'mcp.lastSync': '...' }). For AI knowledge persistence, use skills instead."),
+  data: coerceFromJson(z.record(z.string(), z.unknown())).optional().describe("Key-value data store shared with Nestr internals: overwriting an existing key can break the feature that owns it. The 'mcp.' prefix is reserved for MCP clients (e.g., { 'mcp.lastSync': '...' })."),
   due: z.string().nullable().optional().describe(DUE_DESC),
   start: z.string().nullable().optional().describe(START_DESC),
   allDay: z.boolean().nullable().optional().describe(ALL_DAY_DESC),
@@ -1375,7 +1377,7 @@ const NEST_UPDATE_FIELD_PROPERTIES = {
   },
   data: {
     type: "object",
-    description: "Key-value data store shared with Nestr internals — never overwrite existing keys. Namespace your own data under 'mcp.' (e.g., { 'mcp.lastSync': '...' }). For AI knowledge persistence, use skills instead.",
+    description: "Key-value data store shared with Nestr internals: overwriting an existing key can break the feature that owns it. The 'mcp.' prefix is reserved for MCP clients (e.g., { 'mcp.lastSync': '...' }).",
   },
   due: {
     type: ["string", "null"],
@@ -1416,15 +1418,15 @@ const LABEL_ID_CREATE_DESC =
   "Optional id for the new label, e.g. 'review'. Defaults to one derived from the title. An id a system label already holds is refused with a free alternative.";
 const LABEL_GROUP_DESC = "Label group, used to group labels in pickers and in labeled-select fields.";
 const LABEL_FIELDS_DESC =
-  "Field definitions for the label: [{ id, code, title, type, ... }]. Items carrying the label can then hold values under `<labelId>.<code>`. Read an existing label's shape with nestr_get_label.";
+  "Field definitions for the label: [{ id, code, title, type, ... }]. Items carrying the label can then hold values under `<labelId>.<code>`. nestr_get_label returns an existing label's shape.";
 const LABEL_FIELDS_UPDATE_DESC =
-  LABEL_FIELDS_DESC + " REPLACES the whole field list, so read the label first and send every field to keep.";
+  LABEL_FIELDS_DESC + " REPLACES the whole field list, so a field left out is removed.";
 const LABEL_APPLICABLE_TO_DESC =
   "Who the label can be put on: an array of 'nests' and/or 'users'. Omit for nests only. Add 'users' to make it a people label (not allowed on tag-along labels). On update, null resets to nests only.";
 const LABEL_USER_FIELDS_DESC =
   "Field definitions used when the label is on a user: [{ id, code, title, type, required?, options? }]. Types: text, textarea, url, number, select, multiselect, date, checkbox. Values are keyed `<labelId>.<code>`.";
 const LABEL_USER_FIELDS_UPDATE_DESC =
-  LABEL_USER_FIELDS_DESC + " REPLACES the whole list, so read the label first and send every field to keep. null clears it.";
+  LABEL_USER_FIELDS_DESC + " REPLACES the whole list, so a field left out is removed. null clears it.";
 const USER_LABEL_RIGHTS_NOTE =
   " By default only workspace admins (or a workspace API key) may change user labels, so a person typically cannot edit their own admin-managed field; a 403 not-authorized means the caller lacks the right. Label ids accept the short id or `<workspaceId>:<id>`.";
 const USER_LABEL_FIELDS_DESC =
@@ -1432,7 +1434,15 @@ const USER_LABEL_FIELDS_DESC =
 const LABEL_PROPERTIES_DESC =
   "Display properties to set, merged key by key (e.g. { completable: false, groupByLabel: true }); a null value clears a key. color and icon have their own arguments.";
 const LABEL_DELETE_CONFIRM_DESC =
-  "Must be true. Deleting removes the label from every item carrying it and drops its field values there, and cannot be undone. Confirm with the person first.";
+  "true states that the person agreed to delete the label. Deleting removes it from every item carrying it and drops its field values there, and cannot be undone.";
+const INVITE_CONFIRM_DESC =
+  "true states that the person agreed to send this invite. Without it the call is refused and no email is sent.";
+const INVITE_CONFIRM_REFUSAL =
+  "must be true, once the person has agreed to send this invite. Nothing was sent.";
+const ESCALATE_CONFIRM_DESC =
+  "true states that the person asked for a human or said yes to the offer of one. Without it the call is refused and nobody is notified.";
+const ESCALATE_CONFIRM_REFUSAL =
+  "must be true, once the person has asked for a human or said yes to the offer of one. Nobody was notified.";
 const LABEL_ADMIN_NOTE =
   " Requires workspace admin rights (a workspace admin or owner, or a workspace API key); anyone else gets a 403.";
 const LABEL_WRITE_SCOPE_NOTE =
@@ -1446,7 +1456,7 @@ const writeReturns = (key: string, what: string, extra = "") =>
   + `response, { status, data: <the ${what}> }.`;
 
 const STRIP_DESCRIPTION =
-  "Strip description fields to shrink the response. Use for bulk or index reads.";
+  "Strip description fields to shrink the response, which suits bulk or index reads.";
 
 // Descriptions are stored as HTML. Plain text is the cheaper default, but it flattens
 // paragraphs and line breaks and drops markup, so a code block or anything else whose
@@ -1454,11 +1464,11 @@ const STRIP_DESCRIPTION =
 const CLEAN_TEXT_DESC =
   "true (default): descriptions come back as plain text, which flattens paragraphs and line "
   + "breaks and drops markup. false: descriptions come back as the stored HTML, so line breaks, "
-  + "lists and code blocks survive. Use false when the layout of a description matters.";
+  + "lists and code blocks survive. Only the stored HTML keeps the layout of a description.";
 
 // A text tab's body sits in `fields` under `<tabId>_texttab`: a page of notes per row.
 const LIST_TEXT_TAB_NOTE =
-  " Rows leave out text tab bodies (`fields` keys ending in `_texttab`); read those with nestr_get_nest.";
+  " Rows leave out text tab bodies (`fields` keys ending in `_texttab`); nestr_get_nest returns them.";
 
 const SORT_DESCRIPTION =
   "Sort field: title, createdAt, updatedAt, due, activityAt, order. Prefix '-' to reverse. For 'recently active' use '-activityAt' (includes children), not '-updatedAt' (own edits only).";
@@ -1554,6 +1564,7 @@ export const schemas = {
   escalateToSupport: z.object({
     threadId: z.string().describe("Thread id to escalate. It must be a conversation Nestradamus is in."),
     reason: z.string().describe("One or two sentences for whoever picks this up: what is needed and what has been tried."),
+    confirm: z.literal(true, { error: ESCALATE_CONFIRM_REFUSAL }).describe(ESCALATE_CONFIRM_DESC),
   }),
 
   getWorkspace: z.object({
@@ -1629,7 +1640,7 @@ export const schemas = {
   createNest: z.object({
     parentId: z.string().describe("Parent nest ID (workspace, circle, or project)"),
     title: z.string().optional().describe("Title of the new nest (plain text, HTML stripped). Required unless you pass template or source."),
-    template: z.string().optional().describe("Create from a template: a template id (or core role key) from nestr_list_templates, which you call first. The template's labels and title are used unless you send your own, so title is optional. The same rights apply as in the app: if you may not create this directly, the 403 says to propose it in a governance tension instead (nestr_add_tension_part with template). The result carries templateReport (created, skipped, connectors: a connector's tool is kept, or cleared when its catalog entry was disabled). Over 300 items it answers at once and finishes in the background: read the created nest with nestr_get_nest until data.templateRun.status is done. With type 'template' it copies the template as a new template."),
+    template: z.string().optional().describe("Create from a template: a template id (or core role key) from nestr_list_templates. The template's labels and title are used unless others are sent, so title is optional. The same rights apply as in the app: a caller who may not create it directly gets a 403, and can propose it in a governance tension (nestr_add_tension_part takes a template too). The result carries templateReport (created, skipped, connectors: a connector's tool is kept, or cleared when its catalog entry was disabled). Over 300 items it answers at once and finishes in the background: data.templateRun.status on the created nest reads done when it has. With type 'template' it copies the template as a new template."),
     type: z.enum(["template"]).optional().describe("Only 'template' can be set: it makes a template (admins only), or, under a template, adds to one. Template content is never live work. With source it captures an existing item as a template."),
     source: z.string().optional().describe("With type 'template': make a template from this existing item (a deep copy of what you may read; credentials are never copied). Admins only. Cannot be combined with template."),
     dryRun: z.boolean().optional().describe("With template or source: return the templateReport of what would be created and write nothing."),
@@ -1644,7 +1655,7 @@ export const schemas = {
     users: coerceFromJson(z.array(z.string())).optional().describe("User IDs to assign (required for tasks/projects to associate with a person)"),
     start: z.string().optional().describe(START_DESC),
     allDay: z.boolean().optional().describe(ALL_DAY_DESC),
-    due: z.string().optional().describe("Due date (ISO 8601). SET THIS whenever the item is meant to happen at a time. It is a field, not a title: the sweep that fires dated work reads `due` and nothing else, so a task called \"Daily digest, 28 Aug\" with no due is invisible to it and simply never runs, with nothing anywhere saying so. For projects/tasks: the deadline, or the end when a start is set."),
+    due: z.string().optional().describe("Due date (ISO 8601): when the item happens. It is a field, not a title: the sweep that fires dated work reads `due` and nothing else, so a task called \"Daily digest, 28 Aug\" with no due never runs. For projects/tasks: the deadline, or the end when a start is set."),
     completed: z.boolean().optional().describe("Mark the nest completed on creation. Same field as nestr_update_nest, and subject to the same rule: the nest must be completable (a task, a prepared tension, a meeting), and projects use fields['project.status'] = 'Done' instead."),
     accountabilities: coerceFromJson(z.array(z.string())).optional().describe("Accountability titles for roles/circles. Only used when labels include 'role' or 'circle'. Each string becomes an accountability child nest."),
     domains: coerceFromJson(z.array(z.string())).optional().describe("Domain titles for roles/circles. Only used when labels include 'role' or 'circle'. Each string becomes a domain child nest."),
@@ -1681,13 +1692,13 @@ export const schemas = {
   addComment: z.object({
     nestId: z.string().describe("Nest ID to comment on"),
     body: z.string().describe(`Comment text. ${MENTION_DESC}`),
-    labels: z.array(z.string()).optional().describe("Optional label IDs to attach at creation (e.g. 'decision', 'question', or a custom ID). Personal labels are auto-scoped to the caller. Discover IDs via nestr_list_labels / nestr_list_personal_labels."),
+    labels: z.array(z.string()).optional().describe("Optional label IDs to attach at creation (e.g. 'decision', 'question', or a custom ID). Personal labels are auto-scoped to the caller. nestr_list_labels and nestr_list_personal_labels return the IDs."),
   }),
 
   updateComment: z.object({
     commentId: z.string().describe("Comment ID to update"),
     body: z.string().describe(`Updated comment text. ${MENTION_DESC}`),
-    labels: z.array(z.string()).optional().describe("Optional full set of label IDs for the comment. When provided, this REPLACES the comment's existing labels. To incrementally add or remove a single label without replacing the rest, use nestr_add_label / nestr_remove_label with the commentId as the nestId."),
+    labels: z.array(z.string()).optional().describe("Optional full set of label IDs for the comment. When provided, this REPLACES the comment's existing labels. nestr_add_label and nestr_remove_label change a single label and take the commentId as the nestId."),
   }),
 
   deleteComment: z.object({
@@ -1813,6 +1824,7 @@ export const schemas = {
     username: z.string().describe("Email address of the user to add"),
     fullName: z.string().optional().describe("Full name of the user (used when creating a new account)"),
     language: z.string().optional().describe("Language preference (e.g., 'en', 'nl', 'de')"),
+    confirm: z.literal(true, { error: INVITE_CONFIRM_REFUSAL }).describe(INVITE_CONFIRM_DESC),
   }),
 
   getLabel: z.object({
@@ -2184,7 +2196,7 @@ export const schemas = {
   addTensionPart: z.object({
     nestId: z.string().describe("ID of the circle or role the tension belongs to"),
     tensionId: z.string().describe("Tension ID"),
-    template: z.string().optional().describe("Propose a new item from a template (an id from nestr_list_templates). Its labels and title are used unless you send your own; its accountabilities and domains land on the proposal, and the rest of the template is added when the proposal is enacted."),
+    template: z.string().optional().describe("Propose a new item from a template (an id from nestr_list_templates). Its labels and title are used unless others are sent; its accountabilities and domains land on the proposal, and the rest of the template is added when the proposal is enacted."),
     _id: z.string().optional().describe("ID of an existing governance item to change or remove. Omit to propose a new item."),
     title: z.string().optional().describe("Title for the governance item"),
     labels: coerceFromJson(z.array(z.string())).optional().describe("Item type, e.g. ['role'], ['circle'], ['policy'], ['accountability'], ['domain']"),
@@ -2193,8 +2205,8 @@ export const schemas = {
     parentId: z.string().optional().describe("Parent ID — use to move/restructure items (e.g., move role to different circle)"),
     users: coerceFromJson(z.array(z.string())).optional().describe("User IDs to assign. For an election (with roleId), the one user being elected."),
     due: z.string().optional().describe("Due or re-election date, ISO. For an election, the term end; omit for no term."),
-    accountabilities: coerceFromJson(z.array(z.string())).optional().describe("Accountability titles on a role. Sending this list replaces the accountabilities; leave it out to keep them as they are, or send [] to remove them all. Use the children tools for individual edits."),
-    domains: coerceFromJson(z.array(z.string())).optional().describe("Domain titles on a role. Sending this list replaces the domains; leave it out to keep them as they are, or send [] to remove them all. Use the children tools for individual edits. Domains are exclusive control; the tools a role may use go in connectors."),
+    accountabilities: coerceFromJson(z.array(z.string())).optional().describe("Accountability titles on a role. Sending this list replaces the accountabilities; left out, they stay as they are, and [] removes them all. The children tools make individual edits."),
+    domains: coerceFromJson(z.array(z.string())).optional().describe("Domain titles on a role. Sending this list replaces the domains; left out, they stay as they are, and [] removes them all. The children tools make individual edits. Domains are exclusive control; the tools a role may use go in connectors."),
     connectors: coerceFromJson(z.array(z.object({
       _id: z.string().optional(),
       title: z.string().optional(),
@@ -2225,8 +2237,8 @@ export const schemas = {
     parentId: z.string().optional().describe("Updated parent ID"),
     users: coerceFromJson(z.array(z.string())).optional().describe("Updated user assignments"),
     due: z.string().optional().describe("Updated due date (ISO format)"),
-    accountabilities: coerceFromJson(z.array(z.string())).optional().describe("Updated accountabilities. Sending this list replaces the part's accountabilities; leave it out to keep them, or send [] to remove them all. Use the children tools for individual edits."),
-    domains: coerceFromJson(z.array(z.string())).optional().describe("Updated domains. Sending this list replaces the part's domains; leave it out to keep them, or send [] to remove them all. Use the children tools for individual edits."),
+    accountabilities: coerceFromJson(z.array(z.string())).optional().describe("Updated accountabilities. Sending this list replaces the part's accountabilities; left out, they stay, and [] removes them all. The children tools make individual edits."),
+    domains: coerceFromJson(z.array(z.string())).optional().describe("Updated domains. Sending this list replaces the part's domains; left out, they stay, and [] removes them all. The children tools make individual edits."),
     connectors: coerceFromJson(z.array(z.object({
       _id: z.string().optional(),
       title: z.string().optional(),
@@ -2339,7 +2351,7 @@ export const schemas = {
   }),
 
   registerConnector: z.object({
-    templateId: z.string().optional().describe("Id of a template from nestr_list_connector_templates. Given this, everything else is filled in from the template and you should omit type/config/capabilities/exposure/authStrategy. ALWAYS prefer this over hand-registering a vendor the deployment already knows."),
+    templateId: z.string().optional().describe("Id of a template from nestr_list_connector_templates. Given this, type, config, capabilities, exposure and authStrategy are filled in from the template and can be left out."),
     workspaceId: z.string().describe("Workspace ID to register the connector in"),
     type: z.enum(["mcp", "cli", "api"]).optional().describe("Transport: 'mcp' (MCP server over a url), 'api' (REST endpoint over a url), or 'cli' (a command). Required unless templateId is given."),
     name: z.string().optional().describe("Unique connector name within the workspace catalog. Required unless templateId is given, where it defaults to the template's own name."),
@@ -2364,7 +2376,7 @@ export const schemas = {
     description: z.string().optional().describe("What the agent is LIKE: its character and what it is careful about. Shown as its purpose wherever it is listed. Not its instructions, which belong in a skill on the role."),
     webSearch: z.boolean().optional().describe("Whether the agent may search the web."),
     status: z.enum(["active", "disabled"]).optional().describe("active or disabled. disabled stops the agent from starting any run, while it keeps its roles, projects, tasks and schedules; active switches it back on."),
-    roleAssignable: z.boolean().optional().describe("false makes it an ASSISTANT that can never be assigned to a role. Refused while it still fills one; the error names the roles, so unassign it there first. true makes an assistant assignable again."),
+    roleAssignable: z.boolean().optional().describe("false makes it an ASSISTANT that can never be assigned to a role. Refused while it still fills one; the error names the roles. true makes an assistant assignable again."),
     agentConfig: coerceFromJson(z.record(z.string(), z.unknown())).optional().describe("Runtime wiring, not persona: { runtimeCallbackUrl (https, or http to a *.svc.cluster.local service), tokenTtlSeconds (30-1800) }. Replaces the stored wiring as a whole."),
     // Strict, as the description promises: a key this tool does not list is
     // refused and named, not stripped. Stripped, it would PATCH the known keys
@@ -2503,6 +2515,9 @@ const annotate = (readOnlyHint: boolean, destructiveHint: boolean) =>
     title,
     annotations: { title, readOnlyHint, destructiveHint, openWorldHint: openWorld },
   });
+// Claude asks for confirmation before every destructive tool, so this marks tools that
+// delete, remove or revoke, and updates that change who has access or how things are run.
+// Tools that only add, and everyday edits such as nestr_update_nest, stay mutating.
 const readOnly = annotate(true, false);
 const mutating = annotate(false, false);
 const destructive = annotate(false, true);
@@ -2511,7 +2526,7 @@ const destructive = annotate(false, true);
 export const toolDefinitions = [
   {
     name: "nestr_help",
-    description: "Nestr documentation, three modes. (1) Internal topic: `topic` with a curated key (search, labels, nest-model, inbox, daily-plan, notifications, insights, tension-processing, skills, mcp-apps, authentication, scrum, okr, ...); 'topics' lists them all, and a plain word for a capability resolves to the topic that covers it, e.g. 'snooze' to scheduled-changes. (2) Help article: `topic` with a slug from nestr.io/help/articles/<slug>; returns markdown plus a numbered list of its images. Images are never attached by default: includeImages:true takes the first maxImages screenshots, imageIndexes:[..] takes chosen ones. Attach when the user wants to see how something looks. (3) Search: `search` with free text, **in English whatever language the conversation is in** — the corpus is English and the index scores slugs and keywords, so a query in another language usually returns nothing; returns ranked matches, each a title and one-line summary, tolerant of typos and synonyms (kanban/sprint to scrum). A topic is tried internally first, then as an article. Every response opens with 'Resolved as:' naming the mode, and topics and articles cross-link. Call before unfamiliar operations. No auth.",
+    description: "Nestr documentation, three modes. (1) Internal topic: `topic` with a curated key (search, labels, nest-model, inbox, daily-plan, notifications, insights, tension-processing, skills, mcp-apps, authentication, scrum, okr, ...); 'topics' lists them all, and a plain word for a capability resolves to the topic that covers it, e.g. 'snooze' to scheduled-changes. (2) Help article: `topic` with a slug from nestr.io/help/articles/<slug>; returns markdown plus a numbered list of its images. Images are never attached by default: includeImages:true takes the first maxImages screenshots, imageIndexes:[..] takes chosen ones. (3) Search: `search` with free text, in English: the corpus is English and the index scores slugs and keywords, so a query in another language usually returns nothing; returns ranked matches, each a title and one-line summary, tolerant of typos and synonyms (kanban/sprint to scrum). A topic is tried internally first, then as an article. Every response opens with 'Resolved as:' naming the mode, and topics and articles cross-link. No auth.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2527,7 +2542,7 @@ export const toolDefinitions = [
   {
     name: "nestr_diagnose",
     description:
-      "Server-side auth and session diagnostics. Call this FIRST when any other tool returns an auth error (AUTH_TOKEN_REJECTED_BY_NESTR / AUTH_REFRESH_FAILED / AUTH_SCOPE_INSUFFICIENT / AUTH_PROXY_HEADER_DROPPED). Returns: flow (A=server-managed refresh, B=client-managed refresh, unknown=API key), tokenPresented, tokenFingerprint, lastUpstream401At, lastRefreshAttempt, sessionCorrelationId, serverVersion, mcpClient, mcpClientVersion. Auth: none required — works whether or not the bearer is valid.",
+      "Server-side auth and session diagnostics: explains auth errors from the other tools (AUTH_TOKEN_REJECTED_BY_NESTR / AUTH_REFRESH_FAILED / AUTH_SCOPE_INSUFFICIENT / AUTH_PROXY_HEADER_DROPPED). Returns: flow (A=server-managed refresh, B=client-managed refresh, unknown=API key), tokenPresented, tokenFingerprint, lastUpstream401At, lastRefreshAttempt, sessionCorrelationId, serverVersion, mcpClient, mcpClientVersion. Auth: none required — works whether or not the bearer is valid.",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -2536,7 +2551,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_workspaces",
-    description: "List workspaces. Prefer nestr_get_me with fullWorkspaces:true at session start. Paginated with meta.total.",
+    description: "List workspaces. Paginated with meta.total. nestr_get_me with fullWorkspaces:true returns the caller's workspaces along with their identity.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2564,7 +2579,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_create_workspace",
-    description: "Create a new workspace. Auth: OAuth only (user-scoped — workspace API keys cannot create new workspaces). On auth failure call nestr_diagnose. See nestr_help('workspace-setup') for guided setup.",
+    description: "Create a new workspace. Auth: OAuth only (user-scoped — workspace API keys cannot create new workspaces). nestr_help('workspace-setup') describes a guided setup.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2604,20 +2619,20 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_search",
-    description: "Search nests in a workspace. Supports operators like label:, assignee:, createdby:, completed:, in:, sort:. `in:nestId` scopes to one subtree and `in:id1,id2` to any of several; a value that is not a nest id is refused rather than answered with an empty list. createdby: accepts me, an email address, or a user id. Always use completed:false for active work. See nestr_help('search') for full syntax. Results carry user ids; when presenting to a person, show names and/or emails. Pass `linkedUsers: true` to get them all resolved in the same request rather than calling nestr_get_user per id. Read the response before you count from it: `meta.total` is the full match count while `items` is one page of at most 50, `hasMore` and `nextPage` say whether rows were left behind, and `searchWarnings` names any filter the server could not apply, so a dropped filter never passes as a wider answer." + LIST_TEXT_TAB_NOTE,
+    description: "Search nests in a workspace. Supports operators like label:, assignee:, createdby:, completed:, in:, sort:. `in:nestId` scopes to one subtree and `in:id1,id2` to any of several; a value that is not a nest id is refused rather than answered with an empty list. createdby: accepts me, an email address, or a user id. Completed items are included unless the query has completed:false. nestr_help('search') documents the full syntax. Results carry user ids; `linkedUsers: true` returns the users behind them, with names, in the same request. `meta.total` is the full match count while `items` is one page of at most 50, `hasMore` and `nextPage` say whether rows were left behind, and `searchWarnings` names any filter the server could not apply, so a dropped filter never passes as a wider answer." + LIST_TEXT_TAB_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
         workspaceId: { type: "string", description: "Workspace ID to search in" },
         query: { type: "string", description: "Search query with optional operators (e.g., 'label:role', 'assignee:me completed:false')" },
-        strict: { type: "boolean", description: "Reject the search outright when any operator, label or field filter in it was not recognised, instead of returning the broader result. Without it the dropped filter is still reported in `searchWarnings` and the broader result comes back, so you can tell the two apart either way. Pass strict when you would rather have no answer than a wider one." },
-        linkedUsers: { type: "boolean", description: "Resolve every user id in the results to a full user, returned once in `linked.users`. Prefer this over calling nestr_get_user per id." },
+        strict: { type: "boolean", description: "Reject the search outright when any operator, label or field filter in it was not recognised, instead of returning the broader result. Without it the dropped filter is still reported in `searchWarnings` and the broader result comes back, so you can tell the two apart either way. With strict there is no answer rather than a wider one." },
+        linkedUsers: { type: "boolean", description: "Resolve every user id in the results to a full user, returned once in `linked.users`. One request instead of one per id." },
         sort: { type: "string", description: `${SORT_DESCRIPTION} Takes precedence over sort:/sort-order: operators in the query.` },
         limit: { type: "number", description: "Page size, default and maximum 50. meta.total is always the full match count, whatever you pass; fetch the rest with page." },
         page: { type: "number", description: "Page number (1-indexed) for fetching additional pages" },
         stripDescription: { type: "boolean", description: STRIP_DESCRIPTION },
         cleanText: { type: "boolean", description: CLEAN_TEXT_DESC },
-        _listTitle: { type: "string", description: "Short title for the list UI header, 2-4 words, e.g. Marketing projects. Say what is shown, not the query." },
+        _listTitle: { type: "string", description: "Short title for the list UI header, 2-4 words, e.g. Marketing projects. It names what is shown rather than the query." },
       },
       required: ["workspaceId", "query"],
     },
@@ -2627,7 +2642,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_nest",
-    description: "Get nest details. Supports comma-separated IDs for batch fetch. Add hints=true for contextual signals, fieldsMetaData=true for the declared field schema of every label on the nest, including fields with no value. For a single nest you can also diagnose it: provenance, rights, and whoCan (see explain_nest for a one-shot diagnosis). The users array holds user ids; when presenting to a person, resolve them to names and/or emails via nestr_get_user or nestr_list_users.",
+    description: "Get nest details. Supports comma-separated IDs for batch fetch. Add hints=true for contextual signals, fieldsMetaData=true for the declared field schema of every label on the nest, including fields with no value. A single nest can also be diagnosed: provenance, rights and whoCan (nestr_explain_nest returns these in one call). The users array holds user ids; nestr_get_user and nestr_list_users give the names and emails behind them.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2649,7 +2664,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_explain_nest",
-    description: "Diagnose a single nest: WHY it looks and behaves as it does. Returns field/property provenance (which label and circle defines each field, value, and property such as the icon), the caller's composed rights with a deny trace (why a field is read-only, why you cannot edit), and — when whoCan is given — who can perform an op and who to contact. Use this when a user asks 'why can't I ...', 'why is this read-only', 'where does this field come from', 'why does this role have a different icon', or 'who can change this'. When a role connector is held back on scheduled runs pending approval of the role's instructions, it says so in a connector_awaiting_instruction_approval hint with who can approve and where. For connection/auth errors use nestr_diagnose instead.",
+    description: "Diagnose a single nest: WHY it looks and behaves as it does. Returns field/property provenance (which label and circle defines each field, value, and property such as the icon), the caller's composed rights with a deny trace (why a field is read-only, why you cannot edit), and — when whoCan is given — who can perform an op and who to contact. Answers questions such as 'why can't I ...', 'why is this read-only', 'where does this field come from', 'why does this role have a different icon' and 'who can change this'. When a role connector is held back on scheduled runs pending approval of the role's instructions, it says so in a connector_awaiting_instruction_approval hint with who can approve and where. Connection and auth errors are outside its scope; nestr_diagnose covers those.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2663,12 +2678,12 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_nest_children",
-    description: "Get children of a nest, or just the ones you want. Pass `search` with the full operator syntax to ask for a subset rather than fetching everything and filtering: `search: 'label:role'` returns a circle's roles in one call. Paginated at 50 per page; read meta.total for the match count." + LIST_TEXT_TAB_NOTE,
+    description: "Get children of a nest, or just the ones you want. `search` takes the full operator syntax and returns a subset: `search: 'label:role'` returns a circle's roles in one call. Paginated at 50 per page; meta.total is the match count." + LIST_TEXT_TAB_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "Parent nest ID" },
-        search: { type: "string", description: "Search scoped to this nest, full operator syntax. Ask for the subset you want instead of fetching every child and filtering: `label:role` for a circle's roles, `label:project fields.project.status:Waiting` for its waiting projects. `depth:1` is applied when you set no depth and the response says so in `appliedDefaults`; pass `depth:2` or higher to reach further down." },
+        search: { type: "string", description: "Search scoped to this nest, full operator syntax. Returns only the matching children: `label:role` for a circle's roles, `label:project fields.project.status:Waiting` for its waiting projects. `depth:1` is applied when you set no depth and the response says so in `appliedDefaults`; pass `depth:2` or higher to reach further down." },
         sort: { type: "string", description: SORT_DESCRIPTION },
         limit: { type: "number", description: "Page size, default and maximum 50. meta.total is always the full match count, whatever you pass; fetch the rest with page." },
         page: { type: "number", description: "Page number (1-indexed)" },
@@ -2688,7 +2703,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_hints_rollup",
-    description: "Count hints across a whole circle or workspace in one call. A hint on a single nest says \"this one has this problem\"; this says how many have it, which is the question you actually ask of a circle. Answers \"how healthy is this circle\", \"how many projects are waiting with no reason\", \"how many roles have nobody in them\" without reading every nest. Each result carries type, severity, count and a small sample to open. Read `notComputed`: it names every hint type this cannot count in one query, so a type listed there is unknown rather than zero. Do not sum counts across types, one nest can carry several; ask for a single hintTypes when you want a number that adds up.",
+    description: "Count hints across a whole circle or workspace in one call. A hint on a single nest says \"this one has this problem\"; this says how many have it, which describes the circle as a whole. Answers \"how healthy is this circle\", \"how many projects are waiting with no reason\", \"how many roles have nobody in them\" without reading every nest. Each result carries type, severity, count and a small sample to open. `notComputed` names every hint type this cannot count in one query, so a type listed there is unknown rather than zero. One nest can carry several types, so counts of different types overlap; a single hintTypes gives a number of distinct nests.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2703,7 +2718,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_api_spec",
-    description: "The deployment's own OpenAPI document, so you can check whether the API has something rather than concluding \"I did not find it\" and guessing. Call with no arguments for the operation index (method, path, one-line summary). `search` filters by keyword against path and summary. `path` returns the full schema for one operation, including its parameters. Use this to answer \"is there an endpoint for X\" with certainty, and note that a negative here is a real negative: if it is not in the spec, this deployment does not serve it. For the search query language rather than the HTTP surface, use nestr_help('search'); for a filter you are unsure of, `strict: true` on nestr_search tells you whether it applied.",
+    description: "The deployment's own OpenAPI document: which operations the Nestr REST API serves. With no arguments it returns the operation index (method, path, one-line summary). `search` filters by keyword against path and summary. `path` returns the full schema for one operation, including its parameters. The document is complete: an operation missing from it is not served by this deployment. It covers the HTTP surface; the search query language is documented in nestr_help('search').",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2715,13 +2730,13 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_create_nest",
-    description: `Create a nest under a parent. Labels define the type, e.g. ['project'], ['role']. ${PRIME_LABEL_RULE} Sprint/epic/milestone never pair; stories link to those via graph relations. In established workspaces prefer the tension flow for governance. Meetings attach to a circle that ALREADY exists — the workspace anchor circle counts, and is the right parent when no sub-circle fits. Never create a circle to hold a meeting. Use \`['meeting','circle-meeting']\` for a tactical meeting, \`['meeting','governance']\` for a governance meeting, and set \`due\` to the start time. The server adds a \`task\` label to every nest that can be completed, alongside the labels you pass, unless one of them replaces task (declares \`inverseToggleLabel: "task"\`, as \`project\` does) or declares \`autoTaskLabel: false\`: expect \`task\` in the labels you read back, and do not write it back as if you had chosen it. See nestr_help('labels') and nestr_help('meetings').${writeReturns("nest", "nest")}`,
+    description: `Create a nest under a parent. Labels define the type, e.g. ['project'], ['role']. ${PRIME_LABEL_RULE} Sprint/epic/milestone never pair; stories link to those via graph relations. In established workspaces governance usually changes through a tension, which asks the circle for consent; this tool changes it directly. A meeting's parent is a circle that already exists: the workspace anchor circle counts, and a meeting needs no circle of its own. \`['meeting','circle-meeting']\` is a tactical meeting, \`['meeting','governance']\` a governance meeting, and \`due\` is its start time. The server adds a \`task\` label to every nest that can be completed, alongside the labels passed, unless one of them replaces task (declares \`inverseToggleLabel: "task"\`, as \`project\` does) or declares \`autoTaskLabel: false\`, so \`task\` can appear in the labels read back. nestr_help('labels') and nestr_help('meetings') document both.${writeReturns("nest", "nest")}`,
     inputSchema: {
       type: "object" as const,
       properties: {
         parentId: { type: "string", description: "Parent nest ID (workspace, circle, or project)" },
         title: { type: "string", description: "Title of the new nest (plain text, HTML tags stripped). Required unless you pass template or source." },
-        template: { type: "string", description: "Create from a template: a template id (or core role key) from nestr_list_templates, which you call first. The template's labels and title are used unless you send your own, so title is optional. The same rights apply as in the app: if you may not create this directly, the 403 says to propose it in a governance tension instead (nestr_add_tension_part with template). The result carries templateReport (created, skipped, connectors: a connector's tool is kept, or cleared when its catalog entry was disabled). Over 300 items it answers at once and finishes in the background: read the created nest with nestr_get_nest until data.templateRun.status is done. With type 'template' it copies the template as a new template." },
+        template: { type: "string", description: "Create from a template: a template id (or core role key) from nestr_list_templates. The template's labels and title are used unless others are sent, so title is optional. The same rights apply as in the app: a caller who may not create it directly gets a 403, and can propose it in a governance tension (nestr_add_tension_part takes a template too). The result carries templateReport (created, skipped, connectors: a connector's tool is kept, or cleared when its catalog entry was disabled). Over 300 items it answers at once and finishes in the background: data.templateRun.status on the created nest reads done when it has. With type 'template' it copies the template as a new template." },
         type: { type: "string", enum: ["template"], description: "Only 'template' can be set: it makes a template (admins only), or, under a template, adds to one. Template content is never live work. With source it captures an existing item as a template." },
         source: { type: "string", description: "With type 'template': make a template from this existing item (a deep copy of what you may read; credentials are never copied). Admins only. Cannot be combined with template." },
         dryRun: { type: "boolean", description: "With template or source: return the templateReport of what would be created and write nothing." },
@@ -2743,7 +2758,7 @@ export const toolDefinitions = [
         users: {
           type: "array",
           items: { type: "string" },
-          description: "User IDs to assign. ALWAYS set this for projects and tasks — use the role filler's user ID. Placing a nest under a role does NOT auto-assign it.",
+          description: "User IDs to assign: for a project or task usually the role filler's, for a meeting everyone who takes part. Placing a nest under a role or circle does not assign it: without users it belongs to nobody, and a meeting has no participants.",
         },
         start: {
           type: "string",
@@ -2755,7 +2770,7 @@ export const toolDefinitions = [
         },
         due: {
           type: "string",
-          description: "Due date (ISO 8601). SET THIS whenever the item is meant to happen at a time. It is a field, not a title: the sweep that fires dated work reads `due` and nothing else, so a task called \"Daily digest, 28 Aug\" with no due is invisible to it and simply never runs, with nothing anywhere saying so. For projects/tasks: the deadline, or the end when a start is set.",
+          description: "Due date (ISO 8601): when the item happens. It is a field, not a title: the sweep that fires dated work reads `due` and nothing else, so a task called \"Daily digest, 28 Aug\" with no due never runs. For projects/tasks: the deadline, or the end when a start is set.",
         },
         completed: {
           type: "boolean",
@@ -2783,7 +2798,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_templates",
-    description: "The templates you can use when creating something at a nest: exactly what the app offers under 'Apply template' there. Captured templates stored at that nest or above it, and for roles the core and registered roles. Each entry has _id, title, kind, labels, source ('template' or 'core'), scopeId, scopeTitle, nodeCount. Use an _id as template on nestr_create_nest (or nestr_add_tension_part to propose it). Read a template's contents with nestr_get_nest_children on its _id: template content is marked with template: { rootId, kind, scopeId } and is never live work.",
+    description: "The templates you can use when creating something at a nest: exactly what the app offers under 'Apply template' there. Captured templates stored at that nest or above it, and for roles the core and registered roles. Each entry has _id, title, kind, labels, source ('template' or 'core'), scopeId, scopeTitle, nodeCount. An _id is the template value for nestr_create_nest and, to propose it, nestr_add_tension_part. nestr_get_nest_children on an _id returns the template's contents: template content is marked with template: { rootId, kind, scopeId } and is never live work.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2799,7 +2814,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_nest",
-    description: `Update nest properties. Set parentId to move. Send only what changes. When replacing labels: ${PRIME_LABEL_RULE} Prefer tensions for governance. See nestr_help('nest-model') for fields and data namespacing.${writeReturns("nest", "nest")}`,
+    description: `Update nest properties. Set parentId to move. Only the properties sent are changed. Labels sent replace the existing ones. ${PRIME_LABEL_RULE} In established workspaces governance usually changes through a tension; this tool changes it directly. nestr_help('nest-model') documents fields and data namespacing.${writeReturns("nest", "nest")}`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2826,7 +2841,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_nest",
-    description: "Delete a nest. For governance items in established workspaces, use tensions instead. On a recurring item this deletes only that one nest and never ends the series: deleting an occurrence skips it, and deleting the series nest hands the series to its next occurrence, which carries on as the series. To skip an occurrence use nestr_skip_occurrence, to delete it and every later one use nestr_skip_occurrence with scope 'following', and to delete the whole series use nestr_delete_series. The delete is checked against the rights of the person behind the token, including a workspace-bound OAuth or agent token, so a caller who could not delete the nest themselves is refused with 403.",
+    description: "Delete a nest. In established workspaces governance items are usually removed through a tension; this tool deletes directly. On a recurring item it deletes only that one nest and never ends the series: deleting an occurrence skips it, and deleting the series nest hands the series to its next occurrence, which carries on as the series. nestr_skip_occurrence skips an occurrence, or with scope 'following' deletes it and every later one; nestr_delete_series deletes the whole series. The delete is checked against the rights of the person behind the token, including a workspace-bound OAuth or agent token, so a caller who could not delete the nest themselves is refused with 403.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2838,7 +2853,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_comment",
-    description: "Add a comment to a nest, for progress updates and discussion. A comment is not a request for work: a mention notifies the person and gives them nothing to accept or track. To ask a role or a person for work, add an output to a tension with nestr_add_tension_part. Mentions need literal curly braces, see `body`. Optionally attach labels at creation." + writeReturns("post", "comment", "placement?, "),
+    description: "Add a comment to a nest, for progress updates and discussion. A comment is not a request for work: a mention notifies the person and gives them nothing to accept or track. A request for work is an output on a tension (nestr_add_tension_part). Mentions need literal curly braces, as `body` describes. Labels can be attached at creation." + writeReturns("post", "comment", "placement?, "),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2847,7 +2862,7 @@ export const toolDefinitions = [
         labels: {
           type: "array",
           items: { type: "string" },
-          description: "Optional label IDs to attach at creation (e.g. 'decision', 'question', or a custom ID). Personal labels are auto-scoped to the caller. Discover IDs via nestr_list_labels / nestr_list_personal_labels.",
+          description: "Optional label IDs to attach at creation (e.g. 'decision', 'question', or a custom ID). Personal labels are auto-scoped to the caller. nestr_list_labels and nestr_list_personal_labels return the IDs.",
         },
       },
       required: ["nestId", "body"],
@@ -2856,7 +2871,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_comment",
-    description: "Update an existing comment's body and/or labels. Supports HTML and @mentions — **mentions MUST be wrapped in literal curly braces** (e.g. `@{aBcD1234eFgH5678i:roleNestId}`, NOT `@aBcD1234eFgH5678i`); without the braces the user is not notified. When `labels` is provided it REPLACES the existing label set — use nestr_add_label / nestr_remove_label for incremental changes." + writeReturns("comment", "comment"),
+    description: "Update an existing comment's body and/or labels. Supports HTML and @mentions, which need literal curly braces (e.g. `@{aBcD1234eFgH5678i:roleNestId}`); without the braces the user is not notified. `labels` replaces the existing label set; nestr_add_label and nestr_remove_label change one label at a time." + writeReturns("comment", "comment"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2865,7 +2880,7 @@ export const toolDefinitions = [
         labels: {
           type: "array",
           items: { type: "string" },
-          description: "Optional full set of label IDs for the comment. When provided, this REPLACES the comment's existing labels. To incrementally add or remove a single label without replacing the rest, use nestr_add_label / nestr_remove_label with the commentId as the nestId.",
+          description: "Optional full set of label IDs for the comment. When provided, this REPLACES the comment's existing labels. nestr_add_label and nestr_remove_label change a single label and take the commentId as the nestId.",
         },
       },
       required: ["commentId", "body"],
@@ -2919,7 +2934,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_ai_usage",
-    description: "How much AI budget has my role used this month, and how fast? Read-only. With no argument: the role(s) you fill, this month. Amounts are AI tokens, the credit unit (1000 per US dollar); inputLlmTokens and outputLlmTokens are model token counts, a different thing. Each role has a per-day series; compare it with daysElapsed and daysInMonth to judge pace. Numbers can lag: a run counts only when it finishes. roles + otherRoles + noRole + beforeTracking = workspaceTotal, and runs from before perRoleCompleteFrom are not split by role. perDay is the workspace total per day. Circle admins may pass the roleId of a role in their circle, or the circleId of the circle to read all its roles: circle then holds the total, shareOfWorkspace (0 to 1) and a per-day series. A share is always aiTokens divided by workspaceTotal.aiTokens (which includes noRole and beforeTracking), for a role as for a circle; report no other kind of share.",
+    description: "How much AI budget has my role used this month, and how fast? Read-only. With no argument: the role(s) you fill, this month. Amounts are AI tokens, the credit unit (1000 per US dollar); inputLlmTokens and outputLlmTokens are model token counts, a different thing. Each role has a per-day series; daysElapsed and daysInMonth put it in proportion. Numbers can lag: a run counts only when it finishes. roles + otherRoles + noRole + beforeTracking = workspaceTotal, and runs from before perRoleCompleteFrom are not split by role. perDay is the workspace total per day. Circle admins may pass the roleId of a role in their circle, or the circleId of the circle to read all its roles: circle then holds the total, shareOfWorkspace (0 to 1) and a per-day series. A share is always aiTokens divided by workspaceTotal.aiTokens (which includes noRole and beforeTracking), for a role as for a circle.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2933,7 +2948,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_nest_members",
-    description: "Who are the members of a circle, and how many are there? Pass the circle's id: the answer is everyone filling a role in the circle plus the lead and rep links of its direct sub-circles, as user objects with names, and meta.total is the head count. This is the tool for \"who is in this circle\" and \"how many people are in this team\": do not derive it from nestr_get_circle_roles, which misses the sub-circle links and counts a person once per role. Set includeSubCircles for everyone working anywhere beneath the circle. For any other nest the members are the people it is assigned to (for a role, its fillers); meta.source says which answer you got, 'circle' or 'users'.",
+    description: "Who are the members of a circle, and how many are there? Pass the circle's id: the answer is everyone filling a role in the circle plus the lead and rep links of its direct sub-circles, as user objects with names, and meta.total is the head count. Answers \"who is in this circle\" and \"how many people are in this team\"; nestr_get_circle_roles leaves out the sub-circle links and lists a person once per role. includeSubCircles adds everyone working anywhere beneath the circle. For any other nest the members are the people it is assigned to (for a role, its fillers); meta.source says which answer you got, 'circle' or 'users'.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2949,7 +2964,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_user_roles",
-    description: "Which roles does a person actually FILL? Omit userId for yourself. This is the only correct way to answer \"what are my roles?\" — nestr_list_roles returns every role in the workspace, most of which are somebody else's. An empty result means they fill no roles yet, which is normal for a new member: report that plainly and never substitute the workspace's role list.",
+    description: "Which roles does a person actually FILL? Omit userId for yourself. Answers \"what are my roles?\"; nestr_list_roles returns every role in the workspace, whoever fills it. An empty result means the person fills no roles yet, which is normal for a new member.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2961,7 +2976,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_roles",
-    description: "List ALL roles that exist in a workspace, whoever fills them. Not the caller's roles: check each role's `users` array for who fills it, or use nestr_list_user_roles to ask who fills what. Response includes meta.total showing total matching count.",
+    description: "List ALL roles that exist in a workspace, whoever fills them. Not only the caller's: each role's `users` array says who fills it, and nestr_list_user_roles returns the roles one person fills. Response includes meta.total showing total matching count.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -2996,7 +3011,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_start_dm_thread",
-    description: "Start a new direct-message thread with someone. Use it for a new subject rather than reopening an old thread. You must share a workspace with them, or already have a conversation with them. A DM needs at least one PERSON in it: agents cannot hold a private conversation with each other, and the server refuses one. That is the wrong channel rather than a missing permission, so do not ask anyone to widen anything. To reach another agent, comment on the work itself and mention them there, or raise a tension to the role that owns it, which keeps the exchange where the people accountable for the work can read it.",
+    description: "Start a new direct-message thread with someone, one thread per subject. The caller shares a workspace with them, or already has a conversation with them. A DM has at least one person in it: a thread between two agents is refused by design, whatever their rights. A comment on the work, or a tension on the role that owns it, reaches another agent.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3019,7 +3034,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_queue_threads",
-    description: "List threads in a support queue, most recently posted first. If you subscribe to the queue you get every thread in it; otherwise you get only the ones you raised, which is how you find your own open support tickets. Pass unread:true for just what has moved. Read one with nestr_get_dm_thread using the id you get back.",
+    description: "List threads in a support queue, most recently posted first. If you subscribe to the queue you get every thread in it; otherwise you get only the ones you raised, which is how you find your own open support tickets. Pass unread:true for just what has moved. The ids returned are thread ids, as nestr_get_dm_thread takes them.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3032,7 +3047,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_dm_thread",
-    description: "Get a direct-message thread as a nest, with hints. Pass unread:true to embed the posts you have not read in the same call, which is usually what you want when picking a thread back up.",
+    description: "Get a direct-message thread as a nest, with hints. Pass unread:true to embed the posts you have not read in the same call.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3045,7 +3060,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_dm_thread",
-    description: "Update a direct-message thread: rename it, close or reopen it, or change who is in it. Send only the keys you want changed, as with nestr_update_nest. completed:true closes a conversation once it is dealt with, which takes it out of nestr_list_dms without losing it; completed:null reopens. `users` is the participant list you want, so read the thread first and send the list with someone added or removed; the bot and the person who raised the thread cannot be removed. Answers with the updated thread.",
+    description: "Update a direct-message thread: rename it, close or reopen it, or change who is in it. Only the keys sent are changed. completed:true closes a conversation once it is dealt with, which takes it out of nestr_list_dms without losing it; completed:null reopens. `users` is the whole participant list and replaces the current one; the bot and the person who raised the thread cannot be removed. Answers with the updated thread.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3099,7 +3114,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_send_email",
-    description: "Agent runs only: email members of your workspace, from Nestr's own mail. Address people by Nestr user id, or a role by its id to reach whoever fills it now; there is no way to type an email address, and people outside the workspace cannot be reached. To hand on an email from a mailbox you read (Gmail or Outlook), pass `forward` with the message id (and the connection only if you read more than one mailbox; Nestr tells you which ones there are): Nestr fetches the original and attaches it whole, with its attachments, so never download, decode or re-encode a message yourself, and replies go to its sender. Your `body` is the cover note. The workspace admin has to have switched agent email on, members who turned these emails off are skipped, and there are daily limits; the result lists who was sent to and who was skipped and why. A message is forwarded to the same person only once, and the same email goes to a person once per run: if you call again, for example after a timeout, the result lists them under alreadySent, which means they DID get it, so do not send it again.",
+    description: "Agent runs only: email members of the workspace, from Nestr's own mail. Recipients are Nestr user ids, or role ids, which reach whoever fills the role now; an email address is not accepted, and people outside the workspace cannot be reached. `forward` hands on an email from a mailbox the run reads (Gmail or Outlook), by its message id, plus the connection when the run reads more than one mailbox: Nestr fetches the original itself and attaches it whole, with its attachments, and replies go to its sender. `body` is then the cover note. The workspace admin has to have switched agent email on, members who turned these emails off are skipped, and there are daily limits; the result lists who was sent to and who was skipped and why. A message is forwarded to the same person only once, and the same email goes to a person once per run: on a repeated call, for example after a timeout, the result lists them under alreadySent, which means they did get it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3112,7 +3127,7 @@ export const toolDefinitions = [
         body: { type: "string", description: "Plain text. Paragraphs and links are kept; markup is shown as text. Required unless you forward." },
         forward: {
           type: "object",
-          description: "Attach an existing email from a connected mailbox. Nestr fetches it; you only name it.",
+          description: "Attach an existing email from a connected mailbox. Nestr fetches it from the mailbox.",
           properties: {
             connectionId: { type: "string", description: "The mailbox connection the message is in. Optional when this run reads one mailbox." },
             messageId: { type: "string", description: "The provider's message id, as the mailbox tools returned it" },
@@ -3126,20 +3141,21 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_escalate_to_support",
-    description: "Bring a human from Nestr support into a Nestradamus conversation. Call it straight away only when the person explicitly asks for a human. Otherwise, when you do not know, have answered the wrong question more than once, or something needs Nestr staff to look at their account, OFFER to bring someone in and call this only after they say yes. Never escalate on a hunch that they are struggling. Find the thread with nestr_list_dms({withUser:'nestr_support'}). Safe to call twice; a thread already waiting stays as it is. Only works on a conversation Nestradamus is in.",
+    description: "Bring a human from Nestr support into a Nestradamus conversation: the thread joins the support queue and a colleague at Nestr is asked to pick it up. For a person who asks for a human, or accepts the offer of one; `confirm` records that. Works only on a conversation Nestradamus is in; nestr_list_dms with withUser:'nestr_support' lists those. A thread already waiting stays as it is, so a second call is harmless.",
     inputSchema: {
       type: "object" as const,
       properties: {
         threadId: { type: "string", description: "Thread id to escalate" },
-        reason: { type: "string", description: "One or two sentences for whoever picks this up: what is needed and what has been tried. They can read the thread, so do not summarise it." },
+        reason: { type: "string", description: "One or two sentences for whoever picks this up: what is needed and what has been tried. They can read the whole thread." },
+        confirm: { type: "boolean", const: true, description: ESCALATE_CONFIRM_DESC },
       },
-      required: ["threadId", "reason"],
+      required: ["threadId", "reason", "confirm"],
     },
     ...mutating("Ask Nestr support for a person", { openWorld: true }),
   },
   {
     name: "nestr_get_insights",
-    description: "Get organizational health metrics and trends. Each metric has currentValue (in meta.period) and compareValue (in meta.comparePeriod). The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against: quote both whenever you report a value or a change. meta.valueSemantics says how each dataType reads. Pro plan: one circle (nestId), personal (userId: 'me'); below Pro these return a 402 whose message says what Pro adds. Requires Insights app. See nestr_help('insights').",
+    description: "Get organizational health metrics and trends. Each metric has currentValue (in meta.period) and compareValue (in meta.comparePeriod). The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against. meta.valueSemantics says how each dataType reads. Pro plan: one circle (nestId), personal (userId: 'me'); below Pro these return a 402 whose message says what Pro adds. Requires Insights app. nestr_help('insights') explains the metrics.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3157,7 +3173,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_insight",
-    description: "Get a single workspace metric with its current and compare values. Use after nestr_get_insights to drill into a specific metric. The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against: quote both whenever you report a value or a change. Requires the Insights app to be enabled.",
+    description: "Get a single workspace metric with its current and compare values. nestr_get_insights returns the metric ids. The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against. Requires the Insights app to be enabled.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3172,7 +3188,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_compare_insight_circles",
-    description: "Compare one Nestr usage metric across the direct child circles of a circle (Pro plan; below Pro a 402 says what Pro adds). Each row has the circle's value, compareValue, delta and direction. A row with excludeFromComparison:true is the parent, whose value includes its children, so do not rank it against them. The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against: quote both whenever you report a value or a change. Requires Insights app.",
+    description: "Compare one Nestr usage metric across the direct child circles of a circle (Pro plan; below Pro a 402 says what Pro adds). Each row has the circle's value, compareValue, delta and direction. A row with excludeFromComparison:true is the parent, whose value includes its children, so it does not compare with theirs. The response's meta.period and meta.comparePeriod name the exact dates analysed and compared against. Requires Insights app.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3189,7 +3205,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_users",
-    description: "List members of a workspace: its people, its agents, or both. Response includes meta.total showing total matching count. Also the tool to resolve user ids in bulk: when presenting users to a person, show names and/or emails, never bare ids. With agents:'only' this is how you find out which other agents exist and what each is for: an agent carries bot:true, its purpose in profile.agentDescription, and assistant:true when it may never fill a role. An assistant is the one to hand work to that needs a person's OWN credentials, which a role-filling agent cannot reach. Each member carries `labels` and `fields` (`<labelId>.<code>` values) as far as the caller may read them; `label` filters to members holding one user label.",
+    description: "List members of a workspace: its people, its agents, or both. Response includes meta.total showing total matching count. Resolves user ids to names and emails in bulk. With agents:'only' it lists the workspace's agents and what each is for: an agent carries bot:true, its purpose in profile.agentDescription, and assistant:true when it may never fill a role. An assistant can work with a person's own credentials, which a role-filling agent cannot reach. Each member carries `labels` and `fields` (`<labelId>.<code>` values) as far as the caller may read them; `label` filters to members holding one user label.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3210,7 +3226,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_labels",
-    description: "List available labels in a workspace. Each row carries only `_id` and `title`: for a label's fields, its `display` settings and autoComplete call nestr_get_label. Response includes meta.total showing total matching count. The list does not carry autoComplete, so it mixes labels a person can pick with internal machinery they cannot. Call nestr_get_label before offering a label as a choice to somebody.",
+    description: "List available labels in a workspace. Each row carries only `_id` and `title`; nestr_get_label returns a label's fields, its `display` settings and autoComplete. Response includes meta.total showing total matching count. Without autoComplete, the list mixes labels a person can pick with system labels that are hidden from them.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3225,7 +3241,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_projects",
-    description: "List all projects in a workspace. Check fields['project.status'] for status (Future/Current/Waiting/Done). Paginated." + LIST_TEXT_TAB_NOTE,
+    description: "List all projects in a workspace. fields['project.status'] holds the status (Future/Current/Waiting/Done). Paginated." + LIST_TEXT_TAB_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3245,7 +3261,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_comments",
-    description: "Get comments and discussion history on a nest, including full nested reply threads. By default returns only comments posted directly on the given nest. Widen with depth to also include comments on descendant nests, or pass a workspace/circle nest ID with depth='all' to gather large sets of communication for analysis. Carries an unread_posts hint when you have not read everything; nestr_mark_post_read acknowledges up to a given post, on any nest, not just direct messages. Returns one page of at most 50 top-level comments, each with its replies nested inside, so a single call may not be the whole thread: hasMore and nextPage in the response say whether there is more, so pass nextPage as page until hasMore is false. Without sort or unread the order is not fixed; sort: createdAt runs from oldest to newest. unread looks at top-level comments, so a new reply under a comment you have already read is not returned with unread: true. To find comments by label or date across a circle, search with type:comment is usually shorter.",
+    description: "Get comments and discussion history on a nest, including full nested reply threads. By default returns only comments posted directly on the given nest. Widen with depth to also include comments on descendant nests, or pass a workspace/circle nest ID with depth='all' to gather large sets of communication for analysis. Carries an unread_posts hint when you have not read everything; nestr_mark_post_read acknowledges up to a given post, on any nest, not just direct messages. Returns one page of at most 50 top-level comments, each with its replies nested inside, so a single call may not be the whole thread: hasMore and nextPage in the response say whether there is more, and nextPage is the value for page. Without sort or unread the order is not fixed; sort: createdAt runs from oldest to newest. unread looks at top-level comments, so a new reply under a comment you have already read is not returned with unread: true. nestr_search with type:comment finds comments by label or date across a circle.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3256,7 +3272,7 @@ export const toolDefinitions = [
         },
         unread: { type: "boolean", description: "true for comments you have not read, false for the ones you have. Omit for all. Looks at top-level comments: a new reply under one you have already read is not returned with true. Combine with depth to sweep a circle for what you have missed." },
         limit: { type: "number", description: "Top-level comments per page, each with its replies nested inside. Default and maximum 50. hasMore and nextPage in the response say whether there is more." },
-        page: { type: "number", description: "Page number (1-indexed). Pass nextPage from the previous response. With unread set, meta counts all comments before that filter, so go by hasMore rather than meta.total_pages." },
+        page: { type: "number", description: "Page number (1-indexed). Pass nextPage from the previous response. With unread set, hasMore reflects the unread filter, while meta.total_pages counts all comments before it." },
         sort: { type: "string", description: "Field to order by, - prefix for descending. createdAt runs from oldest to newest, -createdAt returns the newest comments first." },
       },
       required: ["nestId"],
@@ -3279,7 +3295,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_user",
-    description: "Get details of a specific user including profile, roles, and contact info. Use it to resolve a user id to a name and email; when presenting users to a person, show names and/or emails, never bare ids. Also returns the member's user labels (`labels`) and their field values (`fields`, keyed `<labelId>.<code>`), as far as the caller may read them.",
+    description: "Get details of a specific user including profile, roles, and contact info. Resolves a user id to a name and email. Also returns the member's user labels (`labels`) and their field values (`fields`, keyed `<labelId>.<code>`), as far as the caller may read them.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3292,17 +3308,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_workspace_user",
-    description:
-      "Adds a user to a workspace by email, creating the account if needed. It SENDS A REAL INVITE "
-      + "EMAIL, so confirm with the requester first. Covers seats, membership, plan headcount, adding "
-      + "a colleague. It provisions only domains the workspace added and Nestr verified: personal "
-      + "providers (gmail.com) are always refused, and an added domain stays refused until verified. "
-      + "That limits this tool, not the workspace. The in-app invite (Workspace settings, Users, "
-      + "\"Invite users\") accepts any address with no domain check, so offer it first on a refusal. "
-      + "NEVER suggest clearing the workspace domain list: it keeps the requirement, kills the only "
-      + "way to meet it, and breaks auto-join. Suggest adding a domain only when they control that "
-      + "company domain. Nestr review "
-      + "takes up to 24 hours.",
+    description: "Adds a user to a workspace by email, creating the account if needed, and sends a real invite email. Covers seats, membership, plan headcount, adding a colleague. It provisions only domains the workspace added and Nestr verified: personal providers (gmail.com) are always refused, and an added domain is refused until verified, which takes up to 24 hours. The limit is this tool's, not the workspace's: the in-app invite (Workspace settings, Users, \"Invite users\") accepts any address with no domain check.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3310,14 +3316,15 @@ export const toolDefinitions = [
         username: { type: "string", description: "Email address of the user to add" },
         fullName: { type: "string", description: "Full name (for new accounts)" },
         language: { type: "string", description: "Language preference (e.g., 'en', 'nl')" },
+        confirm: { type: "boolean", const: true, description: INVITE_CONFIRM_DESC },
       },
-      required: ["workspaceId", "username"],
+      required: ["workspaceId", "username", "confirm"],
     },
     ...mutating("Add workspace member", { openWorld: true }),
   },
   {
     name: "nestr_get_label",
-    description: "Get details of a specific label, including fields, properties, group and autoComplete. `autoComplete: false` marks a system label: it is withheld from the label picker, and an already-applied one is hidden from the label tags on the nest too, so the person cannot see it in either place. Do not suggest such a label to a user, apply it as if they had chosen it, or tell them to click it on an item, because there is nothing there to click. It is not unreachable though: typing the id verbatim in the add/remove label modal still matches it, and a `label:` search on the id still finds the items carrying it, so offer those two routes rather than saying it cannot be done. Every check tests for an explicit false, so a label that omits the property is shown normally: treat missing as visible, not as unknown. Only this single-label read returns autoComplete; nestr_list_labels does not.",
+    description: "Get details of a specific label, including fields, properties, group and autoComplete. `autoComplete: false` marks a system label: it is left out of the label picker and not drawn on an item that carries it, so people cannot see it in either place. Typing its exact id in the add/remove label dialog still matches it, and a `label:` search on the id still finds the items carrying it. A label that omits the property is shown normally. nestr_list_labels does not return autoComplete.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3330,7 +3337,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_insight_history",
-    description: "Get historical data points for a Nestr usage metric (a metricId from nestr_get_insights) over time. Use from/to for date range. The series is the workspace's own unless you pass nestId (a circle, Pro) or userId ('me', Pro). Requires Insights app. The history of a metric nest, goal, sprint or other dataseries field is not here: use nestr_list_series and nestr_get_series_points.",
+    description: "Get historical data points for a Nestr usage metric (a metricId from nestr_get_insights) over time. Use from/to for date range. The series is the workspace's own unless you pass nestId (a circle, Pro) or userId ('me', Pro). Requires Insights app. The history of a metric nest, goal, sprint or other dataseries field is not here; nestr_list_series and nestr_get_series_points return it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3348,7 +3355,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_series",
-    description: "List the dataseries on a nest: a metric's history, a goal's progress, a burndown. Each has the `key` to pass as `series` to the other series tools, its dataType (point_in_time or cumulative), `hidden` (not in use on this nest: readable, writes refused), `trackedField` (the nestr_update_nest field key whose value follows the newest point at or before now) and `current` (that point). Setting a tracked value with nestr_update_nest records only one point, now; to load past values or correct history, use nestr_add_series_points.",
+    description: "List the dataseries on a nest: a metric's history, a goal's progress, a burndown. Each has the `key` to pass as `series` to the other series tools, its dataType (point_in_time or cumulative), `hidden` (not in use on this nest: readable, writes refused), `trackedField` (the nestr_update_nest field key whose value follows the newest point at or before now) and `current` (that point). Setting a tracked value with nestr_update_nest records only one point, now; nestr_add_series_points loads past values.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3436,7 +3443,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_workspace_apps",
-    description: "List a workspace's apps/features. Returns the FULL catalogue, each entry `{ _id, title, enabled }` — a disabled app is present with `enabled: false`, never absent, so test `enabled` and not presence. Note the field is `_id`, not `id`. Check before using features that require specific apps (e.g., Insights, Scrum, Meetings).",
+    description: "List a workspace's apps/features. Returns the FULL catalogue, each entry `{ _id, title, enabled }` — a disabled app is present with `enabled: false`, never absent, so `enabled` and not presence says whether an app is on. The id field is `_id`, not `id`. Some features need an app to be on (e.g., Insights, Scrum, Meetings).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3449,7 +3456,7 @@ export const toolDefinitions = [
   // Inbox tools (require OAuth token - won't work with workspace API keys)
   {
     name: "nestr_list_inbox",
-    description: "List items in the user's personal inbox. Spans all workspaces. Auth: OAuth only (user-scoped — workspace API keys lack user identity). On auth failure call nestr_diagnose.",
+    description: "List items in the user's personal inbox. Spans all workspaces. Auth: OAuth only (user-scoped — workspace API keys lack user identity).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3462,7 +3469,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_create_inbox_item",
-    description: "Quick capture: add an item to the inbox for later processing. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("item", "inbox item"),
+    description: "Quick capture: add an item to the inbox for later processing. Auth: OAuth only (user-scoped)." + writeReturns("item", "inbox item"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3475,7 +3482,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_inbox_item",
-    description: "Get details of a specific inbox item. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get details of a specific inbox item. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3488,7 +3495,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_inbox_item",
-    description: "Update an inbox item. Set completed:true when processed. Use nestr_update_nest with parentId to move out of inbox. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("item", "inbox item"),
+    description: "Update an inbox item. completed:true marks it processed. A new parentId (nestr_update_nest) moves an item out of the inbox. Auth: OAuth only (user-scoped)." + writeReturns("item", "inbox item"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3504,7 +3511,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_reorder_inbox",
-    description: "Reorder inbox items. Provide a subset of IDs — they go to the top in given order, rest unchanged. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Reorder inbox items. Provide a subset of IDs — they go to the top in given order, rest unchanged. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3520,7 +3527,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_reorder_inbox_item",
-    description: "Reorder a single inbox item by positioning it before or after another inbox item. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Reorder a single inbox item by positioning it before or after another inbox item. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3535,7 +3542,7 @@ export const toolDefinitions = [
   // Workspace labels (workspace admin only)
   {
     name: "nestr_create_label",
-    description: "Create a label in a workspace, for every member to use. A label can apply to nests, to users (a people label such as a skill) or both: see applicableTo and userFields. For a label only you use, call nestr_create_personal_label instead." + LABEL_ADMIN_NOTE + " Hooks and code-bearing keys in fields are stripped by the API." + writeReturns("label", "label"),
+    description: "Create a label in a workspace, for every member to use. A label can apply to nests, to users (a people label such as a skill) or both: see applicableTo and userFields. nestr_create_personal_label creates one that only the caller has." + LABEL_ADMIN_NOTE + " Hooks and code-bearing keys in fields are stripped by the API." + writeReturns("label", "label"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3555,7 +3562,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_label",
-    description: "Edit a workspace label: its title, color, icon, group, display properties, fields, or whether it applies to users (applicableTo, userFields). Send only what changes; a key this tool does not list is refused." + LABEL_ADMIN_NOTE + LABEL_WRITE_SCOPE_NOTE + " Labels have no description. Code-bearing keys in fields and properties are stripped by the API." + writeReturns("label", "label"),
+    description: "Edit a workspace label: its title, color, icon, group, display properties, fields, or whether it applies to users (applicableTo, userFields). Only the keys sent are changed; a key this tool does not list is refused." + LABEL_ADMIN_NOTE + LABEL_WRITE_SCOPE_NOTE + " Labels have no description. Code-bearing keys in fields and properties are stripped by the API." + writeReturns("label", "label"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3576,7 +3583,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_user_label",
-    description: "Put a user label on a workspace member, optionally setting its field values. The label must apply to users (see nestr_get_label applicableTo). A required field must be given unless a value was kept from an earlier removal. Adding a label already held is a no-op success (changed:false, fields untouched): use nestr_update_user_label_fields to edit. Adding reads the member's current labels first, because a label write sets the whole set, so the token needs read access to the member too." + USER_LABEL_RIGHTS_NOTE + " Returns { message, userLabel }, userLabel being { status, data: { userId, label, changed, labels, fields } }.",
+    description: "Put a user label on a workspace member, optionally setting its field values. The label must apply to users (applicableTo includes 'users'). A required field must be given unless a value was kept from an earlier removal. Adding a label already held is a no-op success (changed:false, fields untouched); nestr_update_user_label_fields edits the fields. Adding reads the member's current labels first, because a label write sets the whole set, so the token needs read access to the member too." + USER_LABEL_RIGHTS_NOTE + " Returns { message, userLabel }, userLabel being { status, data: { userId, label, changed, labels, fields } }.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3606,7 +3613,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_user_label",
-    description: "Take a user label off a workspace member. A no-op success if they do not hold it. Field values are kept but hidden, and come back if the label is added again. Removing reads the member's current labels first, because a label write sets the whole set, so the token needs read access to the member too." + USER_LABEL_RIGHTS_NOTE + " Returns { message, userLabel }, userLabel being { status, data: { userId, label, changed, labels, fields } }.",
+    description: "Take a user label off a workspace member. A no-op success when the member lacks it. Field values are kept but hidden, and come back if the label is added again. Removing reads the member's current labels first, because a label write sets the whole set, so the token needs read access to the member too." + USER_LABEL_RIGHTS_NOTE + " Returns { message, userLabel }, userLabel being { status, data: { userId, label, changed, labels, fields } }.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3650,7 +3657,7 @@ export const toolDefinitions = [
   // Personal labels (require OAuth token - user's own labels, not workspace labels)
   {
     name: "nestr_list_personal_labels",
-    description: "List the current user's personal labels (not workspace labels), each with `snoozable`: whether nests carrying it can be snoozed. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "List the current user's personal labels (not workspace labels), each with `snoozable`: whether nests carrying it can be snoozed. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3659,7 +3666,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_create_personal_label",
-    description: "Create a personal label. Can be used across workspaces. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("label", "label"),
+    description: "Create a personal label. Can be used across workspaces. Auth: OAuth only (user-scoped)." + writeReturns("label", "label"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3674,7 +3681,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_personal_label",
-    description: "Update a personal label: its title, its color, or whether nests carrying it can be snoozed (`snoozable`). Pass at least one. 'now' and 'waiting' are snoozable unless switched off here. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("label", "label"),
+    description: "Update a personal label: its title, its color, or whether nests carrying it can be snoozed (`snoozable`). Pass at least one. 'now' and 'waiting' are snoozable unless switched off here. Auth: OAuth only (user-scoped)." + writeReturns("label", "label"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3721,7 +3728,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_recurrence",
-    description: "Set or remove a task/project/meeting's recurrence rule. Pass an RFC-5545 RRULE string (e.g. 'FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=10') to set it, or rrule: null to remove it. Setting a rule creates NO nests: occurrences are computed from the rule and stay virtual until something touches one (completing it, moving its dates, opening it), at which point that occurrence alone becomes a real nest. Do not tell the user their occurrences have been created. The rule expands from the nest's start, or its due when it has no start, and is refused when it has neither, so set a date first. An invalid RRULE is rejected before anything is written. Removing the rule stops future occurrences and keeps anything already materialized, detached from the series. Do not use this to leave out dates: bounding the series with a COUNT or UNTIL and creating a second recurring nest after the gap leaves two nests with the same title, and a later change to the pattern reaches only one of them. To skip an occurrence, use nestr_skip_occurrence; to edit one occurrence, nestr_update_occurrence.",
+    description: "Set or remove a task/project/meeting's recurrence rule. Pass an RFC-5545 RRULE string (e.g. 'FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=10') to set it, or rrule: null to remove it. Setting a rule creates NO nests: occurrences are computed from the rule and stay virtual until something touches one (completing it, moving its dates, opening it), at which point that occurrence alone becomes a real nest. So no occurrences have been created when this returns. The rule expands from the nest's start, or its due when it has no start, and is refused when it has neither. An invalid RRULE is rejected before anything is written. Removing the rule stops future occurrences and keeps anything already materialized, detached from the series. A rule cannot leave out single dates: bounding the series with a COUNT or UNTIL and creating a second recurring nest after the gap leaves two nests with the same title, and a later change to the pattern reaches only one of them. nestr_skip_occurrence skips one occurrence and nestr_update_occurrence edits one.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3737,7 +3744,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_occurrences",
-    description: "List the occurrences of a recurring task, project or meeting, so you can name the one you want to act on. This is the ONLY way to see them: occurrences beyond the next one are virtual, meaning the rule produces the instant and no nest exists for it, so nestr_search and nestr_get_nest_children find nothing and asking them is not evidence the occurrences are missing. Returns one page mixing both kinds in date order, each entry carrying `instant` (epoch milliseconds, the key that identifies one occurrence), `virtual` (false means a real nest exists and `nestId` names it), `excluded` (this instant is skipped by the series) and `completed`. Cursor-paged, not page-paged: a rule with no end produces occurrences forever, so there is no total. Pass `nextCursor` back as `cursor` while `hasMore` is true, and `direction: 'past'` to read history. What to do with an `instant`: skip that occurrence with nestr_skip_occurrence (scope 'following' deletes it and every later one), edit that one occurrence with nestr_update_occurrence, or delete the whole series with nestr_delete_series.",
+    description: "List the occurrences of a recurring task, project or meeting. Occurrences beyond the next one are virtual, meaning the rule produces the instant and no nest exists for it, so nestr_search and nestr_get_nest_children cannot return them. Returns one page mixing both kinds in date order, each entry carrying `instant` (epoch milliseconds, the key that identifies one occurrence), `virtual` (false means a real nest exists and `nestId` names it), `excluded` (this instant is skipped by the series) and `completed`. Cursor-paged, not page-paged: a rule with no end produces occurrences forever, so there is no total. `nextCursor` is the next `cursor` while `hasMore` is true, and `direction: 'past'` reads history. An `instant` is what nestr_skip_occurrence and nestr_update_occurrence take to skip or edit that one occurrence (scope 'following' deletes it and every later one); nestr_delete_series deletes the whole series.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3759,7 +3766,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_skip_occurrence",
-    description: "Skip ONE occurrence of a recurring series, or with scope 'following' delete it and every later one. With scope 'occurrence' (the default) it is for the person away that week, the meeting cancelled once, the task that does not apply this time. It excludes that single instant and nothing else. It does NOT end the series (unless the occurrence skipped is the first and nothing follows it, see below), does not change the rule, does not move any other occurrence, and does not destroy history: every past occurrence stays exactly as it was, and the skipped instant stays visible in nestr_list_occurrences marked `excluded`, so the skip is a visible decision rather than a silent gap. If the occurrence already exists as a real nest it is deleted along with the exclusion. The first occurrence is the series item itself: skipping it deletes that nest and hands the series to its next occurrence, which is the series nest from then on, and a series with nothing after it ends; the response then carries `restoreId`, and `seriesId` only when the series carries on. Skipping an instant that is already skipped succeeds and changes nothing. This is NOT the same as splitting the series in two: bounding the rule with a COUNT and creating a second recurring nest after the gap leaves two nests with the same title, and a later edit to the pattern reaches only one of them. Use this instead. With scope 'following' it deletes this occurrence and every later one: the series is split at the instant, the occurrences before it keep their history under a rule that now ends there, and cutting at the first occurrence ends the whole series. It answers with `restoreId`, the nest to restore in the Nestr app: restoring it brings back that nest only, and the occurrences deleted with it are restored separately. `instant` must be an occurrence the series actually has: read it from nestr_list_occurrences and pass it through unchanged. An instant off by a second or by a timezone is refused, not silently accepted. A skip needs update rights on the series, plus delete rights on the occurrence if it already exists as a nest. Skipping the first occurrence deletes the series item itself, so it needs delete rights on the series item. It is refused for workspaces and for governance items unless the caller is a governance admin. Scope 'following' needs delete rights on the series and on every occurrence it removes, and a refusal writes nothing.",
+    description: "Skip ONE occurrence of a recurring series, or with scope 'following' delete it and every later one. With scope 'occurrence' (the default) it is for the person away that week, the meeting cancelled once, the task that does not apply this time. It excludes that single instant and nothing else. It does NOT end the series (unless the occurrence skipped is the first and nothing follows it, see below), does not change the rule, does not move any other occurrence, and does not destroy history: every past occurrence stays exactly as it was, and the skipped instant stays visible in nestr_list_occurrences marked `excluded`, so the skip is a visible decision rather than a silent gap. If the occurrence already exists as a real nest it is deleted along with the exclusion. The first occurrence is the series item itself: skipping it deletes that nest and hands the series to its next occurrence, which is the series nest from then on, and a series with nothing after it ends; the response then carries `restoreId`, and `seriesId` only when the series carries on. Skipping an instant that is already skipped succeeds and changes nothing. This is NOT the same as splitting the series in two: bounding the rule with a COUNT and creating a second recurring nest after the gap leaves two nests with the same title, and a later edit to the pattern reaches only one of them. With scope 'following' it deletes this occurrence and every later one: the series is split at the instant, the occurrences before it keep their history under a rule that now ends there, and cutting at the first occurrence ends the whole series. It answers with `restoreId`, the nest to restore in the Nestr app: restoring it brings back that nest only, and the occurrences deleted with it are restored separately. `instant` must be an occurrence the series actually has, exactly as nestr_list_occurrences returns it. An instant off by a second or by a timezone is refused, not silently accepted. A skip needs update rights on the series, plus delete rights on the occurrence if it already exists as a nest. Skipping the first occurrence deletes the series item itself, so it needs delete rights on the series item. It is refused for workspaces and for governance items unless the caller is a governance admin. Scope 'following' needs delete rights on the series and on every occurrence it removes, and a refusal writes nothing.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3780,7 +3787,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_occurrence",
-    description: "Edit ONE occurrence of a recurring series: move this week's meeting, retitle one instance, assign one occurrence to someone else. Takes the same edit fields as nestr_update_nest, but not accountabilities, domains or workspaceId. If the occurrence is still virtual it is materialized first, then the changes are applied to that occurrence only; the rule and every other occurrence are untouched. With no fields it only materializes the occurrence. Answers with the nest: use its `_id` with every other nest tool from then on. Not all-or-nothing: the occurrence is materialized before the changes are applied, so if the edit is refused the occurrence may already exist as a real nest, and nestr_list_occurrences shows its `nestId`. The first occurrence is the series item itself and is refused here: change it with nestr_update_nest on the series nest, which also changes occurrences not created yet. A skipped occurrence is refused too, since there is nothing to change. To change the pattern of the whole series, use nestr_set_recurrence instead. `instant` must be an occurrence the series actually has: read it from nestr_list_occurrences and pass it through unchanged.",
+    description: "Edit ONE occurrence of a recurring series: move this week's meeting, retitle one instance, assign one occurrence to someone else. Takes the same edit fields as nestr_update_nest, but not accountabilities, domains or workspaceId. If the occurrence is still virtual it is materialized first, then the changes are applied to that occurrence only; the rule and every other occurrence are untouched. With no fields it only materializes the occurrence. Answers with the nest, whose `_id` every other nest tool takes from then on. Not all-or-nothing: the occurrence is materialized before the changes are applied, so if the edit is refused the occurrence may already exist as a real nest, and nestr_list_occurrences shows its `nestId`. The first occurrence is the series item itself and is refused here; nestr_update_nest on the series nest changes it, which also changes occurrences not created yet. A skipped occurrence is refused too, since there is nothing to change. nestr_set_recurrence changes the pattern of the whole series. `instant` must be an occurrence the series actually has, exactly as nestr_list_occurrences returns it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3797,7 +3804,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_series",
-    description: "Delete a whole recurring series: the series nest and every occurrence, past ones included. Use only when the series and its history should go. To stop repeating but keep the nests, use nestr_set_recurrence with rrule: null. To skip one occurrence, or remove one and every later one while keeping history, use nestr_skip_occurrence. Answers with `restoreId`, the series nest: restoring it in the Nestr app brings back that nest only, and the occurrences deleted with it are restored separately. Needs delete rights on the series and on every occurrence it removes, and a refusal writes nothing. Refused when the nest has no recurrence.",
+    description: "Delete a whole recurring series: the series nest and every occurrence, past ones included. The history goes too. nestr_set_recurrence with rrule: null stops the repeat and keeps the nests; nestr_skip_occurrence skips one occurrence, or removes one and every later one while keeping history. Answers with `restoreId`, the series nest: restoring it in the Nestr app brings back that nest only, and the occurrences deleted with it are restored separately. Needs delete rights on the series and on every occurrence it removes, and a refusal writes nothing. Refused when the nest has no recurrence.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3810,7 +3817,7 @@ export const toolDefinitions = [
   // Daily plan (requires OAuth token)
   {
     name: "nestr_get_daily_plan",
-    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue: mention it and offer nestr_get_due_list, do not add those items yourself. Items carry `snoozed` when they are snoozed. To snooze an item off this list until later today or until a later day, use nestr_schedule_change. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's daily plan (the Today list): items they chose to do today. Spans all workspaces. A due date never puts an item here. The result may carry `dueOrOverdue`, how many of the user's open todos and projects are due today or overdue; nestr_get_due_list returns them. Items carry `snoozed` when they are snoozed. nestr_schedule_change can snooze an item off this list until later today or until a later day. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3823,7 +3830,7 @@ export const toolDefinitions = [
   // Waiting and Due lists (require OAuth token)
   {
     name: "nestr_get_waiting_list",
-    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until it comes back. Put an item on the list with nestr_add_label and labelId 'waiting'. To snooze an item off this list until later today or until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Waiting list: what they are waiting on someone else for. It holds open items with their personal 'waiting' label, plus their own open projects whose status is Waiting and their open governance proposals that have been sent (by assignment, not by who created them). Spans all workspaces, at most 500. An item the user snoozed is left out until it comes back. The label 'waiting' (nestr_add_label) puts an item on the list. nestr_schedule_change can snooze an item off this list until later today or until a later day. nestr_help('daily-plan') describes the three lists. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3833,7 +3840,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_due_list",
-    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date, with `hasTime` true when it comes back at a chosen time rather than at the start of the day. Dates are UTC: say them in the user's time zone. An item that is both due and snoozed appears twice, once per reason. Use this for 'what is overdue', 'what is coming up' and 'what did I snooze'. To snooze an item off Today or Waiting until later today or until a later day, use nestr_schedule_change. See nestr_help('daily-plan'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Get the user's Due list: everything with a date for them, overdue first, then today, then each later day. Each item is a nest plus `reason` ('overdue', 'due' or 'snoozed'), `date`, and for a snoozed item the `label` that comes back on that date, with `hasTime` true when it comes back at a chosen time rather than at the start of the day. Dates are UTC, not the user's time zone. An item that is both due and snoozed appears twice, once per reason. Answers 'what is overdue', 'what is coming up' and 'what did I snooze'. nestr_schedule_change can snooze an item off Today or Waiting until later today or until a later day. nestr_help('daily-plan') describes the three lists. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -3843,7 +3850,7 @@ export const toolDefinitions = [
   // Scheduled changes: a label goes on or comes off a nest on a chosen day or at a chosen time. Snoozing is one of these.
   {
     name: "nestr_list_scheduled_changes",
-    description: "Snoozed items and every other scheduled change the user has, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day or at a chosen time (`hasTime` true). A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed or postponed. Only pending changes unless `status` says otherwise: ask for 'failed' when an item did not come back. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Snoozed items and every other scheduled change the user has, soonest first, at most 500. A scheduled change puts a label on a nest, or takes it off, on a chosen day or at a chosen time (`hasTime` true). A snooze is a scheduled change that puts a label back, so this is also how to list what is snoozed or postponed. Only pending changes unless `status` says otherwise: 'failed' lists snoozed items that did not come back. nestr_help('scheduled-changes') has the details. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3857,7 +3864,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_schedule_change",
-    description: "Snooze an item until a later time or day, or schedule any other label change on a nest for later. To SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day, or at the time, in `at`. Use it for 'snooze', 'postpone', 'not now', 'later', 'bring this back this afternoon', 'on Monday at 9' and 'remind me next week'. Never move a due date to hide an item. Without snooze nothing changes until then. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. See nestr_help('scheduled-changes'). Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snooze an item until a later time or day, or schedule any other label change on a nest for later. To SNOOZE: pass op 'addLabel', the label the item carries now ('now' for the daily plan, 'waiting' for the Waiting list) and snooze: true. The label comes off now, so the item leaves that list, and goes back on at the start of the day, or at the time, in `at`. Covers 'snooze', 'postpone', 'not now', 'later', 'bring this back this afternoon', 'on Monday at 9' and 'remind me next week'. The due date stays as it is. Without snooze nothing changes until then. Scheduling the same nest, op and label again moves the existing change. Snoozing works for 'now', 'waiting' and personal labels marked snoozable. nestr_help('scheduled-changes') has examples. Auth: OAuth only (user-scoped)." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3873,7 +3880,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_scheduled_change",
-    description: "Move a pending scheduled change to another day or time. For a snooze this changes when the item comes back. A day takes off the time it had. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Move a pending scheduled change to another day or time. For a snooze this changes when the item comes back. A day takes off the time it had. Auth: OAuth only (user-scoped)." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3886,7 +3893,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_apply_scheduled_change",
-    description: "Snoozed item wanted back now: apply a pending scheduled change ahead of time. For a snooze this ENDS the snooze, so use it for 'unsnooze', 'undo the snooze' and 'bring it back now': the label goes back on and the item returns to its list. Read `status` in the result: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snoozed item wanted back now: apply a pending scheduled change ahead of time. For a snooze this ends the snooze ('unsnooze', 'undo the snooze', 'bring it back now'): the label goes back on and the item returns to its list. `status` in the result says how it ended: if the nest was deleted it reads 'cancelled', and if the user lost the rights it reads 'failed' with the reason in `error`. Auth: OAuth only (user-scoped)." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3898,7 +3905,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_cancel_scheduled_change",
-    description: "Snoozed item dropped for good: cancel a pending scheduled change without applying it. For a snooze this drops the snooze and the item stays OFF its list: the label does not come back. To end a snooze and get the item back, use nestr_apply_scheduled_change instead. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + writeReturns("change", "scheduled change"),
+    description: "Snoozed item dropped for good: cancel a pending scheduled change without applying it. For a snooze this drops the snooze and the item stays OFF its list: the label does not come back. nestr_apply_scheduled_change ends a snooze and brings the item back. Auth: OAuth only (user-scoped)." + writeReturns("change", "scheduled change"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3911,7 +3918,7 @@ export const toolDefinitions = [
   // Current user's cross-workspace activity (requires OAuth token)
   {
     name: "nestr_my_activity",
-    description: "The caller's own activity across ALL their workspaces, newest first (gated by workspace membership and the token's scope). Not scoped to a project or a single nest — it's everything you've done. For an agent, this is how it sees what it has done: past considerations (with the tools used and the outcome), comments, governance changes, and other actions. Agent internal considerations from direct-message runs are redacted to an anonymous marker unless you pass withUser with that conversation's counterpart. Auth: OAuth only (user-scoped — workspace API keys lack user identity). On auth failure call nestr_diagnose.",
+    description: "The caller's own activity across ALL their workspaces, newest first (gated by workspace membership and the token's scope). Not scoped to a project or a single nest — it's everything you've done. For an agent, this is how it sees what it has done: past considerations (with the tools used and the outcome), comments, governance changes, and other actions. Agent internal considerations from direct-message runs are redacted to an anonymous marker unless you pass withUser with that conversation's counterpart. Auth: OAuth only (user-scoped — workspace API keys lack user identity).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3924,7 +3931,7 @@ export const toolDefinitions = [
   // Another user's cross-workspace activity (requires OAuth token)
   {
     name: "nestr_user_activity",
-    description: "Another user's activity across the workspaces you share with them, newest first. Lets an agent see what a colleague or another agent has done: their past considerations (with the tools used and the outcome), comments, governance changes, and other actions. Agent internal considerations from direct-message runs show their substance only when you are a participant of that conversation, otherwise an anonymous marker. Auth: OAuth only (user-scoped — workspace API keys lack user identity). On auth failure call nestr_diagnose.",
+    description: "Another user's activity across the workspaces you share with them, newest first. Lets an agent see what a colleague or another agent has done: their past considerations (with the tools used and the outcome), comments, governance changes, and other actions. Agent internal considerations from direct-message runs show their substance only when you are a participant of that conversation, otherwise an anonymous marker. Auth: OAuth only (user-scoped — workspace API keys lack user identity).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3981,11 +3988,11 @@ export const toolDefinitions = [
       },
       required: ["nestId", "labelId"],
     },
-    ...mutating("Remove label"),
+    ...destructive("Remove label"),
   },
   {
     name: "nestr_add_to_daily_plan",
-    description: "Add one or more items to the daily plan by applying the 'now' label. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Add one or more items to the daily plan by applying the 'now' label. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4001,7 +4008,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_from_daily_plan",
-    description: "Remove one or more items from the daily plan by removing the 'now' label. This takes the item off Today for good. When the person means 'not today' rather than 'drop it', snooze it instead with nestr_schedule_change, which takes it off Today and brings it back on a later day. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Remove one or more items from the daily plan by removing the 'now' label. This takes the item off Today for good. For 'not today', nestr_schedule_change snoozes an item: off Today now, and back on a later day. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4017,7 +4024,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_reorder_daily_plan",
-    description: "Reorder the daily plan (the Today list). Provide a subset of IDs — they go to the top in given order, rest unchanged. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Reorder the daily plan (the Today list). Provide a subset of IDs — they go to the top in given order, rest unchanged. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4033,7 +4040,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_reorder_daily_plan_item",
-    description: "Reorder a single daily plan item by positioning it before or after another item on the Today list. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Reorder a single daily plan item by positioning it before or after another item on the Today list. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4048,11 +4055,11 @@ export const toolDefinitions = [
   // Current user identity and workspace context — primary entry point
   {
     name: "nestr_get_me",
-    description: "CALL THIS FIRST at session start. Returns identity, operating mode, and workspaces. Use fullWorkspaces:true to include workspace details. `user.userLabels` holds your own user labels and field values per workspace.",
+    description: "Returns the caller's identity, operating mode and workspaces, which most other tools need. fullWorkspaces:true includes workspace details. `user.userLabels` holds your own user labels and field values per workspace.",
     inputSchema: {
       type: "object" as const,
       properties: {
-        fullWorkspaces: { type: "boolean", description: "Set true to include full workspace details. Recommended on first call." },
+        fullWorkspaces: { type: "boolean", description: "Set true to include full workspace details." },
       },
     },
     ...readOnly("Get my profile and workspaces"),
@@ -4060,7 +4067,7 @@ export const toolDefinitions = [
   // User tension tools (requires OAuth token)
   {
     name: "nestr_list_my_tensions",
-    description: "List tensions created by or assigned to the current user. Check at session start and natural breakpoints. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "List tensions created by or assigned to the current user. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4071,7 +4078,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_tensions_awaiting_consent",
-    description: "List tensions awaiting the current user's consent vote. Check proactively. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "List tensions awaiting the current user's consent vote. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4083,7 +4090,7 @@ export const toolDefinitions = [
   // Notification tools (requires OAuth token)
   {
     name: "nestr_list_notifications",
-    description: "List notifications. Use type 'me' for direct (mentions, replies) or 'relevant' for organizational changes. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "List notifications. Use type 'me' for direct (mentions, replies) or 'relevant' for organizational changes. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4098,7 +4105,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_mark_notifications_read",
-    description: "Mark all unread in-app notifications as read for the current user. Returns { status, data: { markedCount } }. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Mark all unread in-app notifications as read for the current user. Returns { status, data: { markedCount } }. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {},
@@ -4108,7 +4115,7 @@ export const toolDefinitions = [
   // Tension tools
   {
     name: "nestr_create_tension",
-    description: "Create a tension on a role or circle. Tensions drive organizational change. A tension on its own asks nobody for anything: it names the gap, and what it asks for is carried by its parts. To request work from someone, or to propose a governance change, follow this call with nestr_add_tension_part (for a work request: title, users and role) and then nestr_update_tension_status 'proposed'. Never put the request in the description or in a comment instead: nobody can accept either, and nothing is created for the person you asked. See nestr_help('tension-processing') for guidance on placement and pathways." + writeReturns("tension", "tension"),
+    description: "Create a tension on a role or circle. Tensions drive organizational change. A tension on its own asks nobody for anything: it names the gap, and what it asks for is carried by its parts. A work request or a governance proposal takes three steps: this call, nestr_add_tension_part (for a work request: title, users and role) and nestr_update_tension_status with 'proposed'. A request written only in the description or in a comment cannot be accepted, and creates nothing for the person asked. nestr_help('tension-processing') covers placement and pathways." + writeReturns("tension", "tension"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4124,7 +4131,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension",
-    description: "Get a single tension with its current status. Use nestr_get_tension_status for per-user voting details. Once a work request is accepted, `outputs` lists the items it created under the receiving role (id, url, role, users, completed, lastComment): the work and the replies live on those items, not on the tension. See nestr_help('work-requests').",
+    description: "Get a single tension with its current status. nestr_get_tension_status adds per-user voting details. Once a work request is accepted, `outputs` lists the items it created under the receiving role (id, url, role, users, completed, lastComment): the work and the replies live on those items, not on the tension. nestr_help('work-requests') explains the lifecycle.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4183,7 +4190,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_parts",
-    description: "Get all parts (proposed changes) of a tension. Review before submitting. Each part is listed once. On an accepted work request a part carries `createdItemId` and `url`, the item it became; on an enacted governance proposal each item carries `createdItemId`. In an item's accountabilities, domains and connectors, an entry with `removed: true` is an existing one the proposal removes, not one it keeps: leave those out when you say what the role will hold.",
+    description: "Get all parts (proposed changes) of a tension. Each part is listed once. On an accepted work request a part carries `createdItemId` and `url`, the item it became; on an enacted governance proposal each item carries `createdItemId`. In an item's accountabilities, domains and connectors, an entry with `removed: true` is an existing one the proposal removes, not one it keeps: the role will not hold it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4196,11 +4203,11 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_tension_part",
-    description: "Add a part to a tension. A part is either the operational work the tension asks for or a governance change it proposes. Modes: OPERATIONAL OUTPUT (title, description, users, role, and no governance label) is what a work request is made of, and is the common case; new governance item (omit _id, give title plus a governance label such as ['role'] or ['policy']); change one (_id plus the changed fields; the role's accountabilities, domains and connectors are copied in, and a list you send replaces only that list while one you leave out stays as it is, connectors with their tool); delete one (_id plus removeNest:true); election (roleId plus users:[userId], optional due, which assigns or reconfirms the filler and leaves accountabilities, domains and connectors untouched). The part you get back has its own _id and a sourceId, the output nest underneath it; nestr_modify_tension_part takes the part _id, not the sourceId. See nestr_help('tension-processing')." + writeReturns("part", "part"),
+    description: "Add a part to a tension. A part is either the operational work the tension asks for or a governance change it proposes. Modes: OPERATIONAL OUTPUT (title, description, users, role, and no governance label) is what a work request is made of, and is the common case; new governance item (omit _id, give title plus a governance label such as ['role'] or ['policy']); change one (_id plus the changed fields; the role's accountabilities, domains and connectors are copied in, and a list you send replaces only that list while one you leave out stays as it is, connectors with their tool); delete one (_id plus removeNest:true); election (roleId plus users:[userId], optional due, which assigns or reconfirms the filler and leaves accountabilities, domains and connectors untouched). The part you get back has its own _id and a sourceId, the output nest underneath it; nestr_modify_tension_part takes the part _id, not the sourceId. nestr_help('tension-processing') covers the pathways." + writeReturns("part", "part"),
     inputSchema: {
       type: "object" as const,
       properties: {
-        template: { type: "string", description: "Propose a new item from a template (an id from nestr_list_templates). Its labels and title are used unless you send your own; its accountabilities and domains land on the proposal, and the rest of the template is added when the proposal is enacted." },
+        template: { type: "string", description: "Propose a new item from a template (an id from nestr_list_templates). Its labels and title are used unless others are sent; its accountabilities and domains land on the proposal, and the rest of the template is added when the proposal is enacted." },
         nestId: { type: "string", description: "ID of the circle or role the tension belongs to" },
         tensionId: { type: "string", description: "Tension ID" },
         _id: { type: "string", description: "ID of an existing governance item to change or remove. Omit to propose a new item." },
@@ -4211,8 +4218,8 @@ export const toolDefinitions = [
         parentId: { type: "string", description: "Parent ID — use to move/restructure items (e.g., move role to different circle)" },
         users: { type: "array", items: { type: "string" }, description: "User IDs to assign. For an election (with roleId), the one user being elected." },
         due: { type: "string", description: "Due or re-election date, ISO. For an election, the term end; omit for no term." },
-        accountabilities: { type: "array", items: { type: "string" }, description: "Accountability titles on a role. Sending this list replaces the accountabilities; leave it out to keep them as they are, or send [] to remove them all. Use the children tools for individual edits." },
-        domains: { type: "array", items: { type: "string" }, description: "Domain titles on a role. Sending this list replaces the domains; leave it out to keep them as they are, or send [] to remove them all. Use the children tools for individual edits. Domains are exclusive control; the tools a role may use go in connectors." },
+        accountabilities: { type: "array", items: { type: "string" }, description: "Accountability titles on a role. Sending this list replaces the accountabilities; left out, they stay as they are, and [] removes them all. The children tools make individual edits." },
+        domains: { type: "array", items: { type: "string" }, description: "Domain titles on a role. Sending this list replaces the domains; left out, they stay as they are, and [] removes them all. The children tools make individual edits. Domains are exclusive control; the tools a role may use go in connectors." },
         connectors: { type: "array", items: { type: "object", properties: { _id: { type: "string" }, title: { type: "string" }, connector: { type: "string", description: "Catalog id of the tool" } } }, description: "Connectors on a role (agents app): the tools it may use, each { _id?, title, connector } where connector is the catalog id from nestr_list_connectors. A connector is its own governance list, never a domain. Same semantics as accountabilities: on a change, connectors left out are proposed for removal; leave the field out to keep them untouched." },
         role: { type: "string", description: "The role this output belongs to, for an operational output (pathway 3/4). Pair with users: users is WHO does it, role is the role it is asked of, and the work request names both (\"Ada as Systems: ...\"). A role id, not a title. Distinct from roleId, which is election mode." },
         roleId: { type: "string", description: "ELECTION mode: the electable role to fill (Facilitator, Secretary, Rep Link or any electable role). Pair with users:[oneUserId] and optional due. Never with _id." },
@@ -4224,7 +4231,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_modify_tension_part",
-    description: "Modify an existing proposal part. Each list you send (accountabilities, domains, connectors) replaces only that list: an item you send again is kept, one you leave out of a sent list is proposed for removal, and a list you leave out stays as it is. For individual accountability, domain or connector changes, use the children tools. In the part you get back, an entry with `removed: true` is an existing item the proposal removes, not one it keeps." + writeReturns("part", "part"),
+    description: "Modify an existing proposal part. Each list you send (accountabilities, domains, connectors) replaces only that list: an item you send again is kept, one you leave out of a sent list is proposed for removal, and a list you leave out stays as it is. The children tools change a single accountability, domain or connector. In the part you get back, an entry with `removed: true` is an existing item the proposal removes, not one it keeps." + writeReturns("part", "part"),
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4239,8 +4246,8 @@ export const toolDefinitions = [
         users: { type: "array", items: { type: "string" }, description: "Updated user assignments" },
         due: { type: "string", description: "Updated due date (ISO format)" },
         role: { type: "string", description: "Updated role for an operational output. A role id; pass an empty string to clear it." },
-        accountabilities: { type: "array", items: { type: "string" }, description: "Updated accountabilities. Sending this list replaces the part's accountabilities; leave it out to keep them, or send [] to remove them all. Use the children tools for individual edits." },
-        domains: { type: "array", items: { type: "string" }, description: "Updated domains. Sending this list replaces the part's domains; leave it out to keep them, or send [] to remove them all. Use the children tools for individual edits." },
+        accountabilities: { type: "array", items: { type: "string" }, description: "Updated accountabilities. Sending this list replaces the part's accountabilities; left out, they stay, and [] removes them all. The children tools make individual edits." },
+        domains: { type: "array", items: { type: "string" }, description: "Updated domains. Sending this list replaces the part's domains; left out, they stay, and [] removes them all. The children tools make individual edits." },
         connectors: { type: "array", items: { type: "object", properties: { _id: { type: "string" }, title: { type: "string" }, connector: { type: "string" } } }, description: "Updated connectors, each { _id?, title, connector }. Replaces the connectors only; accountabilities and domains are left alone unless sent too." },
       },
       required: ["nestId", "tensionId", "partId"],
@@ -4263,7 +4270,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_part_children",
-    description: "List the accountabilities, domains and connectors a proposal part keeps or adds. Use to review before managing individually. Existing items the proposal removes are not listed: read those from the part (`removed: true`) or from nestr_get_tension_changes.",
+    description: "List the accountabilities, domains and connectors a proposal part keeps or adds. Existing items the proposal removes are not listed: those are on the part (`removed: true`) and in nestr_get_tension_changes.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4309,7 +4316,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_tension_part_child",
-    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role or circle when the proposal is enacted. One the proposal added is dropped. To undo a removal, send the full list again, including that item (nestr_modify_tension_part): a sent list replaces the whole list.",
+    description: "Take an accountability, domain or connector off a proposal part. An existing one is proposed for removal: it leaves the children list, shows on the part with `removed: true`, and is removed from the role or circle when the proposal is enacted. One the proposal added is dropped. Sending the full list again with that item in it (nestr_modify_tension_part) undoes a removal: a sent list replaces the whole list.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4338,7 +4345,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_tension_status",
-    description: "Get detailed tension status with per-user voting responses and timestamps. This is the call that answers whether a work request is still waiting: once accepted, `outputs` lists the items it created, each with id, url, role, users, completed and lastComment (author and date of the newest comment). An accepted request with a completed output is done, and the answer is in the comments on that output (nestr_get_comments). See nestr_help('work-requests').",
+    description: "Get detailed tension status with per-user voting responses and timestamps. This is the call that answers whether a work request is still waiting: once accepted, `outputs` lists the items it created, each with id, url, role, users, completed and lastComment (author and date of the newest comment). An accepted request with a completed output is done, and the answer is in the comments on that output (nestr_get_comments). nestr_help('work-requests') explains the lifecycle.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4351,7 +4358,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_tension_status",
-    description: "Submit a tension for consent ('proposed') or retract it to 'draft'. Proposing asks every other member of the circle to consent and notifies them. When there is nobody else to ask, the server enacts the tension at once and answers `status: \"enacted\"`: a governance proposal in a single-member circle, or a work request with no output or whose requester is its only assignee. Otherwise resolution happens through those consent votes, which are cast with nestr_vote_on_tension, in a governance meeting or in the Nestr app, never through this tool. To observe the outcome, read nestr_get_tension_status, which reports `accepted` once the tension is resolved and `escalated` when someone objected.",
+    description: "Submit a tension for consent ('proposed') or retract it to 'draft'. Proposing asks every other member of the circle to consent and notifies them. When there is nobody else to ask, the server enacts the tension at once and answers `status: \"enacted\"`: a governance proposal in a single-member circle, or a work request with no output or whose requester is its only assignee. Otherwise resolution happens through those consent votes, which are cast with nestr_vote_on_tension, in a governance meeting or in the Nestr app, never through this tool. nestr_get_tension_status shows the outcome: it reports `accepted` once the tension is resolved and `escalated` when someone objected.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4365,7 +4372,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_vote_on_tension",
-    description: "Record YOUR consent decision on a tension that is open for consent. This is the answer, not the asking: nestr_update_tension_status submits a tension on behalf of whoever raised it, and this answers one as a person or role who was asked. Check nestr_list_tensions_awaiting_consent for what is waiting on you, and read the tension and its parts (nestr_get_tension, nestr_get_tension_parts, nestr_get_tension_changes) before deciding. 'accept' means nothing in the proposal stops your role doing its work; it is not agreement that the proposal is the best idea. 'escalate' is how you object: it means something in the proposal does stop your role, and it ends the consent round. Whichever way you answer, leave a short comment on the tension (nestr_add_comment) before or with it, saying how the proposal lands for your role and why you answered as you did; an escalation without its reason cannot be integrated. For a work request, keep that comment to why you are or are not taking it on: the reply to the request itself belongs on the item it creates. Same verbs as the `nestr tensions vote` CLI command. One decision each, and it cannot be taken back. Auth: the consenter is derived from the bearer token, so this always answers as the calling user and there is no way to answer for anybody else. Use a token that identifies one person; a shared workspace API key identifies no one, so a decision recorded with it is not yours.",
+    description: "Record the caller's consent decision on a tension that is open for consent. nestr_update_tension_status submits a tension on behalf of whoever raised it; this answers one as a person or role who was asked. nestr_list_tensions_awaiting_consent lists what is waiting on the caller, and nestr_get_tension_changes shows what a part would change. 'accept' means nothing in the proposal stops the caller's role doing its work; it is not agreement that the proposal is the best idea. 'escalate' is an objection: something in the proposal does stop the role, and it ends the consent round. The decision carries no reason: whichever way it goes, the reason goes in a comment on the tension (nestr_add_comment), and an escalation without one cannot be integrated. On a work request, the reply to the request itself belongs on the item it creates. Same verbs as the `nestr tensions vote` CLI command. One decision each, and it cannot be taken back. Auth: the consenter is derived from the bearer token, so this always answers as the calling user. It takes a token that identifies one person; a shared workspace API key identifies no one.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4380,7 +4387,7 @@ export const toolDefinitions = [
   // Graph link tools
   {
     name: "nestr_get_graph_links",
-    description: "Get nests linked via a named graph relation. Links are directed: each row says whether it is outgoing (this nest links to it) or incoming (it links to this nest). Use 'meeting' relation to get agenda items or linked meetings. For Timeline dependencies use 'depends_on': outgoing are the predecessors this nest waits for, incoming are the nests waiting on it.",
+    description: "Get nests linked via a named graph relation. Links are directed: each row says whether it is outgoing (this nest links to it) or incoming (it links to this nest). The 'meeting' relation holds agenda items and linked meetings. 'depends_on' holds Timeline dependencies: outgoing are the predecessors this nest waits for, incoming are the nests waiting on it.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4396,12 +4403,12 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_add_graph_link",
-    description: "Create a directed graph link from nestId to targetId. It reads as outgoing on nestId and incoming on targetId. " + SERVER_OWNED_LINKS_DESC + " For a Timeline dependency use relation 'depends_on' with nestId the item that waits and targetId the one it waits for: the same link dragging between two bars makes. A depends_on that would create a cycle, or tie a parent to its own child, is refused.",
+    description: "Create a directed graph link from nestId to targetId. It reads as outgoing on nestId and incoming on targetId. " + SERVER_OWNED_LINKS_DESC + " A Timeline dependency is relation 'depends_on' with nestId the item that waits and targetId the one it waits for: the same link dragging between two bars makes. A depends_on that would create a cycle, or tie a parent to its own child, is refused.",
     inputSchema: {
       type: "object" as const,
       properties: {
         nestId: { type: "string", description: "Source nest ID" },
-        relation: { type: "string", description: "Relation name (e.g., 'depends_on'). Not one the server writes itself; see the description." },
+        relation: { type: "string", description: "Relation name (e.g., 'depends_on'). Not one the server writes itself." },
         targetId: { type: "string", description: "Target nest ID to link to" },
       },
       required: ["nestId", "relation", "targetId"],
@@ -4410,7 +4417,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_graph_link",
-    description: "Remove the graph link from nestId to targetId. A link running the other way is left alone, and the error names the call that removes it. The links nestr_add_graph_link refuses are refused here too, for the same reason: clear the field or property that made them instead (e.g. fields: { 'tension.meeting': null } takes a tension off a meeting's agenda).",
+    description: "Remove the graph link from nestId to targetId. A link running the other way is left alone, and the error names the call that removes it. The links nestr_add_graph_link refuses are refused here too, for the same reason: clearing the field or property that made them removes them (e.g. fields: { 'tension.meeting': null } takes a tension off a meeting's agenda).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4424,7 +4431,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_connectors",
-    description: "List the workspace's connector catalog: the mcp / cli / api templates an admin has registered. Each entry holds no secret and shows its type, name, authStrategy, config, capabilities, exposure ({ userAgent, domainGated }) and whether it is enabled. Typical flow: register a connector, then bind it to a role with nestr_bind_connector (ownerType 'role'; the role's connector for it is found or created), then a human or agent connects the account via the connector's Connect button (the secret is captured out-of-band, never by the agent). Auth: any valid token can list.",
+    description: "List the workspace's connector catalog: the mcp / cli / api templates an admin has registered. Each entry holds no secret and shows its type, name, authStrategy, config, capabilities, exposure ({ userAgent, domainGated }) and whether it is enabled. A registered connector reaches a role through nestr_bind_connector (ownerType 'role'; the role's connector for it is found or created), after which a human or agent connects the account via the connector's Connect button (the secret is captured out-of-band, never by the agent). Auth: any valid token can list.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4436,7 +4443,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_connector_templates",
-    description: "The connector templates this deployment can add in one click, filtered to the ones it can actually offer. Each carries the vendor's real endpoint, transport, auth strategy and the deployment's OAuth client.\n\nCALL THIS FIRST, before nestr_register_connector, whenever the tool is a known vendor (Xero, HubSpot, Slack, Stripe, GitHub, Notion, Linear and so on). Hand-registering means guessing an endpoint, and a wrong guess authorises cleanly and then fails every call: a Xero connector registered against api.xero.com instead of the template's mcp.xero.com looked healthy in every record and returned 403 forever. Pass the id you find here as templateId to nestr_register_connector. Workspace-admin only.",
+    description: "The connector templates this deployment can add in one click, filtered to the ones it can actually offer. Each carries the vendor's real endpoint, transport, auth strategy and the deployment's OAuth client, for known vendors such as Xero, HubSpot, Slack, Stripe, GitHub, Notion and Linear. An id from this list is the templateId of nestr_register_connector. Workspace-admin only.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4448,13 +4455,13 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_register_connector",
-    description: "Register a connector in the workspace catalog. PREFER A TEMPLATE: call nestr_list_connector_templates first and pass its id as templateId, which fills in the vendor's real endpoint, transport, auth strategy and this deployment's OAuth client. Hand-registering a known vendor means guessing an endpoint, and a wrong guess authorises cleanly and then fails every call. Only describe the transport yourself for something the deployment has no template for. A reusable mcp / cli / api template that holds no secret. Workspace-admin only. A non-admin caller gets AUTH_SCOPE_INSUFFICIENT (call nestr_diagnose on any auth error). Provide type ('mcp' or 'api' need a url in config; 'cli' needs a command) and a unique name; optionally capabilities, exposure ({ userAgent, domainGated }), and authStrategy ('secret' or 'oauth2'). This only creates the template. Typical flow: register here, then bind it to a ROLE with nestr_bind_connector (ownerType 'role' with the role nest ID: the role's connector for it is found or created, so create nothing first, and never a domain), then a human or agent connects the account via the connector's Connect button. The secret is captured out-of-band through that button, never by the agent.",
+    description: "Register a connector in the workspace catalog: a reusable mcp / cli / api template that holds no secret. Workspace-admin only; a non-admin caller gets AUTH_SCOPE_INSUFFICIENT. With a templateId (from nestr_list_connector_templates) the vendor's real endpoint, transport, auth strategy and this deployment's OAuth client are filled in. Without one the caller describes the transport: type ('mcp' or 'api' need a url in config; 'cli' needs a command) and a unique name, optionally capabilities, exposure ({ userAgent, domainGated }) and authStrategy ('secret' or 'oauth2'). A wrong endpoint in a hand-made entry can still authorise cleanly and then fail every call. This only creates the catalog entry: nestr_bind_connector gives a role access to it, and a person or agent then connects the account via the connector's Connect button. The secret is captured out-of-band through that button and is not visible to the agent.",
     inputSchema: {
       type: "object" as const,
       properties: {
         templateId: {
           type: "string",
-          description: "Id of a template from nestr_list_connector_templates. Given this, everything else is filled in from the template and you should omit type/config/capabilities/exposure/authStrategy. ALWAYS prefer this over hand-registering a vendor the deployment already knows.",
+          description: "Id of a template from nestr_list_connector_templates. Given this, type, config, capabilities, exposure and authStrategy are filled in from the template and can be left out.",
         },
         workspaceId: { type: "string", description: "Workspace ID to register the connector in" },
         type: {
@@ -4493,7 +4500,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_create_agent",
-    description: "Create an agent user in the workspace. Workspace-admin only; a non-admin caller gets AUTH_SCOPE_INSUFFICIENT (call nestr_diagnose on any auth error).\n\nWhat decides how an agent behaves at run time is not this flag: it is whether the agent FILLS ANY ROLE in the workspace at that moment. Filling one and assisting are exclusive, and the test is not 'does it fill THIS role' but 'does it fill any', so one role anywhere makes every one of its runs a role-filler run, acting with that role's authority and reaching only the role's connectors. An agent that fills none assists whoever engages it, acting with THAT person's authority and reaching what they reach, their own connectors included.\n\nroleAssignable decides whether that can ever change. Default (true) is an ordinary agent: it assists while it holds no role, and becomes a filler the moment anyone assigns it to one. Pass false for an ASSISTANT: it can never be assigned to a role, so it can never stop being able to act for a person. Prefer false whenever the agent exists to help people with work that follows them, because otherwise a single well-meant role assignment silently ends that.\n\nEither way, work that follows a PERSON (their mailbox, their drive, their queue) puts the agent on the TASK beside them and never in the role's users. Assigning it to the role is the specific mistake: it then cannot reach anything of theirs, reports that it holds no external tool sources, and suggests binding their account to the role, which would hand it to whoever fills that role next.\n\nAn agent and the role it fills are two different things, named differently: the agent carries its own name (Collab), the role is named for the WORK (Marketing). Do not name the role after the agent. Keeping them apart is what lets the agent be replaced without the role losing its purpose, accountabilities and history, and lets one agent fill several roles.\n\nThe agent's instructions do not go here: they belong in a skill nest under the role, which loads whenever the role acts. agentConfig is runtime wiring only.",
+    description: "Create an agent user in the workspace. Workspace-admin only; a non-admin caller gets AUTH_SCOPE_INSUFFICIENT.\n\nHow an agent behaves at run time depends on whether it fills any role in the workspace at that moment. An agent that fills one, anywhere, is a role-filler in every run: it acts with that role's authority and reaches only the role's connectors. An agent that fills none assists whoever engages it, acting with that person's authority and reaching what they reach, their own connectors included.\n\nroleAssignable decides whether that can change. Default (true) is an ordinary agent: it assists while it holds no role, and becomes a filler when someone assigns it to one. false makes an assistant: it can never be assigned to a role, so it always keeps the ability to act for a person.\n\nThe agent carries its own name (Collab) and the role is named for the work (Marketing), so an agent can be replaced, or fill several roles, without the role losing its purpose, accountabilities and history. The agent's instructions live in a skill nest under the role, which loads whenever the role acts; agentConfig is runtime wiring only. nestr_help('agents') covers assigning work to agents.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4508,7 +4515,7 @@ export const toolDefinitions = [
         },
         roleAssignable: {
           type: "boolean",
-          description: "Defaults to true, meaning it MAY be assigned to a role. It still assists while it holds none; assigning it to one is what ends that. Pass false for an ASSISTANT, which can never be assigned and so can never stop acting for a person. See the tool description.",
+          description: "Defaults to true, meaning it MAY be assigned to a role. It still assists while it holds none; assigning it to one is what ends that. false makes an assistant, which can never be assigned and so can never stop acting for a person.",
         },
         agentConfig: {
           type: "object",
@@ -4521,7 +4528,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_update_agent",
-    description: "Change an existing agent's settings: its name, its description, whether it may search the web, its status, whether it may be assigned to roles, and its runtime config. Send only the fields to change; the rest are left as they are. Workspace-admin only; a non-admin caller gets AUTH_SCOPE_INSUFFICIENT (call nestr_diagnose on any auth error).\n\nThe description is what the agent is LIKE, shown as its purpose wherever it is listed. It is not the agent's instructions: what the agent should DO lives in a skill nest under the role it fills, so a stale description is fixed here and a stale instruction is fixed on the skill. This tool changes the agent, never the work it is on: to move it to other work, change the role's users with nestr_update_nest.\n\nroleAssignable:false turns the agent into an ASSISTANT, one that can never be assigned to a role and so can never stop acting with the authority of the person it helps. It is refused while the agent still fills a role, and the error names the roles: unassign it there first (nestr_update_nest users on the role), then call again. roleAssignable:true makes an assistant assignable again; it keeps assisting until someone assigns it to a role.\n\nA field this tool does not list, and a call that changes nothing, are refused with VALIDATION rather than ignored, so a success answer means every field you sent has landed. There is no need to read the agent back to check.",
+    description: "Change an existing agent's settings: its name, its description, whether it may search the web, its status, whether it may be assigned to roles, and its runtime config. Only the fields sent are changed. Workspace-admin only; a non-admin caller gets AUTH_SCOPE_INSUFFICIENT.\n\nThe description is what the agent is LIKE, shown as its purpose wherever it is listed. It is not the agent's instructions: what the agent should DO lives in a skill nest under the role it fills, so a stale description is fixed here and a stale instruction is fixed on the skill. This tool changes the agent, never the work it is on; which role it fills is the role's `users` (nestr_update_nest).\n\nroleAssignable:false turns the agent into an ASSISTANT, one that can never be assigned to a role and so can never stop acting with the authority of the person it helps. It is refused while the agent still fills a role, and the error names the roles it has to be unassigned from. roleAssignable:true makes an assistant assignable again; it keeps assisting until someone assigns it to a role.\n\nA field this tool does not list, and a call that changes nothing, are refused with VALIDATION rather than ignored, so a success answer means every field sent has landed.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4536,7 +4543,7 @@ export const toolDefinitions = [
         status: { type: "string", enum: ["active", "disabled"], description: "active or disabled. disabled stops the agent from starting any run, while it keeps its roles, projects, tasks and schedules; active switches it back on." },
         roleAssignable: {
           type: "boolean",
-          description: "false makes it an ASSISTANT that can never be assigned to a role. Refused while it still fills one; the error names the roles, so unassign it there first. true makes an assistant assignable again.",
+          description: "false makes it an ASSISTANT that can never be assigned to a role. Refused while it still fills one; the error names the roles. true makes an assistant assignable again.",
         },
         agentConfig: {
           type: "object",
@@ -4545,11 +4552,11 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "userId"],
     },
-    ...mutating("Update agent"),
+    ...destructive("Update agent"),
   },
   {
     name: "nestr_bind_connector",
-    description: "Bind a registered connector to an owner so that owner can use it. Owner types: 'role' (ownerId is the role nest ID — the server finds or creates the role's connector for it), 'role-connector' (ownerId is an existing connector nest ID), 'workspace' (ownerId is the workspace ID), 'user' (ownerId is a person's user ID, for their own account), or 'agent' (ownerId is a bot's user ID, for its own). A 'role' or 'role-connector' owner lands on the role's connector nest (its own governance list, not a domain), which shows the Connect button; the response then carries connectorNestId (and connectorNestCreated when the bind created it). After binding, a human or agent connects the account via that Connect button. The secret is captured out-of-band and is never seen by the agent. Workspace-admin only: a non-admin caller gets AUTH_SCOPE_INSUFFICIENT. The connector must already be registered (nestr_register_connector) and enabled.\n\nBIND TO THE ROLE, not to whoever fills it. A role binding is the governance act: the access belongs to the work, survives the filler changing, and is visible to the circle. Reach for 'role' by default — it is the usual onboarding path: pass the role nest ID and the server finds or creates the role's connector. Use 'role-connector' only when you already have the connector nest ID and want to target it directly.\n\n'user' is for what is genuinely one person's: their own mailbox, their own drive. Binding that to a role would hand it to whoever fills the role next, which is the opposite of what they asked for, so this is the one case where a role binding is wrong. It needs a workspace admin and the connector has to be open to user owners in the catalog; if either is missing, say which and what the admin has to do rather than falling back to a role binding. The work on a personal connection is then done by an agent that fills NO role, because filling a role and assisting are exclusive and only an assistant can act with a person's own access.\n\n'agent' is the same shape for a bot's own account, used where a provider gives the agent its own login rather than borrowing a person's. It is the rarest of the four: prefer 'role', so the access belongs to the work and survives the filler changing. Both personal types are workspace-admin only and both need the connector open to user/agent owners, so a caller who is not an admin gets AUTH_SCOPE_INSUFFICIENT and should say which of the two is missing rather than binding to a role instead. Be careful arranging one agent's credential from another agent's run: it is a decision about what that agent may reach, so name what you are about to do and why before doing it.",
+    description: "Bind a registered connector to an owner, which gives that owner access to it. Workspace-admin only: a non-admin caller gets AUTH_SCOPE_INSUFFICIENT. The connector must already be registered (nestr_register_connector) and enabled.\n\nOwner types: 'role' (ownerId is the role nest ID; the server finds or creates the role's connector for it), 'role-connector' (ownerId is an existing connector nest ID), 'workspace' (ownerId is the workspace ID), 'user' (ownerId is a person's user ID, for their own account), or 'agent' (ownerId is a bot's user ID, for its own). A 'role' or 'role-connector' owner lands on the role's connector nest (its own governance list, not a domain), which shows the Connect button; the response then carries connectorNestId (and connectorNestCreated when the bind created it). A person or agent connects the account via that button. The secret is captured out-of-band and is not visible to the agent.\n\nA role binding belongs to the work: it survives the filler changing and is visible to the circle. A 'user' binding is one person's own, such as their mailbox or drive; bound to a role instead, that access would pass to whoever fills the role next. An 'agent' binding is a bot's own login at the provider. Both personal types need the connector open to user/agent owners in the catalog. A person's own connection is usable by an agent that fills no role, because only an assistant acts with a person's own access. nestr_help('connectors') covers choosing an owner.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4558,7 +4565,7 @@ export const toolDefinitions = [
         ownerType: {
           type: "string",
           enum: ["role", "workspace", "role-connector", "user", "agent"],
-          description: "Owner type. 'role' is the usual path: pass the role nest ID and the server finds or creates the role's connector for it. 'role-connector' targets an existing connector nest directly. 'workspace' gives everyone. 'user' is one person's own account and 'agent' is one bot's own: both are personal, both are workspace-admin only, and both are wrong unless the thing really belongs to that single principal.",
+          description: "Owner type. 'role' is the usual one: the server finds or creates the role's connector for it. 'role-connector' targets an existing connector nest directly. 'workspace' gives everyone access. 'user' is one person's own account and 'agent' is one bot's own.",
         },
         ownerId: {
           type: "string",
@@ -4567,7 +4574,7 @@ export const toolDefinitions = [
       },
       required: ["workspaceId", "connectorId", "ownerType", "ownerId"],
     },
-    ...mutating("Give access to connector"),
+    ...destructive("Give access to connector"),
   },
   {
     name: "nestr_update_connector",
@@ -4581,17 +4588,17 @@ export const toolDefinitions = [
         name: { type: "string", description: "Unique connector name within the workspace catalog" },
         config: { type: "object", description: "Per-type transport config, no secret" },
         capabilities: { type: "object", description: "Capability descriptor" },
-        exposure: { type: "object", description: "Exposure policy: { userAgent, domainGated, allowShared }. allowShared can be turned off here but not on: a workspace admin turns it on in the app, under workspace settings > Integrations. A refusal comes back as SHARED_ACCOUNT_APP_ONLY with the link to give them." },
+        exposure: { type: "object", description: "Exposure policy: { userAgent, domainGated, allowShared }. allowShared can be turned off here but not on: a workspace admin turns it on in the app, under workspace settings > Integrations. A refusal comes back as SHARED_ACCOUNT_APP_ONLY with the link to that page." },
         authStrategy: { type: "string", enum: ["secret", "oauth2"], description: "How a principal connects" },
         enabled: { type: "boolean", description: "Switch the connector on or off in this workspace" },
       },
       required: ["workspaceId", "connectorId"],
     },
-    ...mutating("Update connector"),
+    ...destructive("Update connector"),
   },
   {
     name: "nestr_remove_connector",
-    description: "Remove a connector from the workspace catalog. Workspace-admin only. Bindings that named it stop resolving, so prefer nestr_update_connector with enabled:false when you only want to pause it.",
+    description: "Remove a connector from the workspace catalog. Workspace-admin only. Bindings that named it stop resolving. nestr_update_connector with enabled:false pauses a connector and keeps its bindings.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4605,7 +4612,7 @@ export const toolDefinitions = [
   {
     name: "nestr_list_connections",
     ...readOnly("List connections"),
-    description: "List who has access to what in this workspace: each binding's connector, its owner (a role's connector, a person, an agent, or the whole workspace), and who holds a credential on it. Shows when an agent is using a person's account, and never returns a secret. Use it to check whether access already exists before giving more, and to find the connectionId for nestr_get_connect_link. A row with pendingInstructionApprovals is held back on scheduled runs until a person in its audience approves the role's latest instructions; its instructionApprovalNote says who can release it and how.",
+    description: "List who has access to what in this workspace: each binding's connector, its owner (a role's connector, a person, an agent, or the whole workspace), and who holds a credential on it. Shows when an agent is using a person's account, and never returns a secret. It shows whether access already exists, and the connectionId that nestr_get_connect_link takes. A row with pendingInstructionApprovals is held back on scheduled runs until a person in its audience approves the role's latest instructions; its instructionApprovalNote says who can release it and how.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4630,7 +4637,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_connect_link",
-    description: "Get a link a PERSON opens to connect an account for a binding. This is how you finish setting up access: you can register a connector and give a role access, but you must never handle a raw token, so the sign-in or key entry happens behind this link. The link carries no authority — whoever opens it is checked then. Give it to the user in your reply. If the result has `reach`, the connector allows a shared account: tell them what the result says before they open it, because a shared login is used by everyone in `reach`, including agents. A personal account should be connected just for themselves.",
+    description: "Get a link a person opens to connect an account for a binding. The sign-in or key entry happens behind this link, so no raw token passes through this server or the agent. The link carries no authority: whoever opens it is checked then. `reach` in the result means the connector allows a shared account: a shared login is used by everyone in `reach`, including agents, while a personal account is connected for one person only.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4643,7 +4650,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_revoke_connection_credential",
-    description: "Revoke the calling user's credential on a binding. The binding stays, so access can be restored by connecting again. Use nestr_remove_connection to remove the access entirely.",
+    description: "Revoke the calling user's credential on a binding. The binding stays, so access can be restored by connecting again. nestr_remove_connection removes the access entirely.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4657,7 +4664,7 @@ export const toolDefinitions = [
   {
     name: "nestr_get_agent_connectors",
     ...readOnly("Get agent connector access"),
-    description: "What an agent can and cannot use, and why. Groups each connector by where the grant comes from (its own binding, the workspace, or a role it fills) and, when unavailable, names the reason: no credential yet, the connector is disabled, it has no usable tools, or it no longer allows this kind of access. Reach for this when an agent seems to be missing something it should have.",
+    description: "What an agent can and cannot use, and why. Groups each connector by where the grant comes from (its own binding, the workspace, or a role it fills) and, when unavailable, names the reason: no credential yet, the connector is disabled, it has no usable tools, or it no longer allows this kind of access. Answers why an agent is missing something it should have.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4669,7 +4676,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_run_agent",
-    description: "Run an agent now on a nest, optionally saying what the run is for. This is how one agent asks another to do something. The run is pinned to the nest you name and reports back there. You need assign rights on that nest and the agent must fill or be assigned to it, so this cannot run an agent anywhere in the workspace.",
+    description: "Run an agent now on a nest, optionally saying what the run is for. One agent can ask another to do something this way. The run is pinned to the nest you name and reports back there. You need assign rights on that nest and the agent must fill or be assigned to it, so this cannot run an agent anywhere in the workspace.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4684,7 +4691,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_agent_mode",
-    description: "How one agent operates on one nest: reactive (acts when mentioned, messaged or handed work) or autonomous on a cadence. `recheck` is an RRULE; `start` and `tzid` anchor it and `nextRunAt` is when it fires next. The mode is always per nest, never a setting of the agent as a whole, and items inherit it from their role or circle unless they set their own. `source` says which: own, inherited, or default. `complexity` is the ceiling on how capable a model the agent's runs on this nest may use: easy, medium, hard, or auto when nothing is set (see nestr_set_agent_mode).",
+    description: "How one agent operates on one nest: reactive (acts when mentioned, messaged or handed work) or autonomous on a cadence. `recheck` is an RRULE; `start` and `tzid` anchor it and `nextRunAt` is when it fires next. The mode is always per nest, never a setting of the agent as a whole, and items inherit it from their role or circle unless they set their own. `source` says which: own, inherited, or default. `complexity` is the ceiling on how capable a model the agent's runs on this nest may use: easy, medium, hard, or auto when nothing is set. nestr_set_agent_mode changes all of these.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4697,7 +4704,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_agent_mode",
-    description: "Set how one agent operates on one nest: reactive, or autonomous on a cadence. The cadence (`recheck`) is an RRULE, or hourly, daily or weekly as shorthand. The fastest is every 15 minutes (FREQ=MINUTELY;INTERVAL=15); each run costs credit, so suggest the slowest rhythm that does the job. Put the time of day in `start` and the zone in `tzid`, never in BYHOUR: weekdays at 09:00 Amsterdam time is recheck FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR with start 2026-10-12T09:00:00+02:00 and tzid Europe/Amsterdam. Applies to this nest and to the items under it that set nothing of their own; mode null clears this nest's own setting. A cadence re-checks one item until it is done, so it fits two things. One is keeping an open-ended role or project moving. The other is a check wanted more often than daily, such as looking at a mailbox every two hours: create one standing task for it under the role, assign it to the agent, set the cadence on that task and never on the role, and say in the task's description that it is not to be completed. For a job that repeats daily or less often, such as a weekly report, do not use a cadence: create a task assigned to the agent with a due date and set a repeat with nestr_set_recurrence, so each occurrence runs when it comes due. `complexity` is a ceiling on how capable a model the agent's runs on this nest may use, set per nest like the mode and the cadence. easy is always the cheapest model. medium is the cheapest or the mid model, chosen per run. hard is any model, chosen per run. auto is chosen per run with no ceiling, except that scheduled runs stop at medium. It never forces a more expensive model: within the ceiling an easy run still gets a cheaper one. Suggest easy or medium for a repetitive scheduled job, and hard for a scheduled job that needs deep reasoning. It covers the agent's own runs on the nest (scheduled, assigned and due work) under either mode, not a person chatting with the agent. To change only the ceiling, pass `complexity` alone with no mode: sending the mode and cadence again restarts the schedule from now. You need assign rights on the nest.",
+    description: "Set how one agent operates on one nest: reactive, or autonomous on a cadence. The cadence (`recheck`) is an RRULE, or hourly, daily or weekly as shorthand. The fastest is every 15 minutes (FREQ=MINUTELY;INTERVAL=15), and each run costs credit. The time of day goes in `start` and the zone in `tzid`, not in BYHOUR: weekdays at 09:00 Amsterdam time is recheck FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR with start 2026-10-12T09:00:00+02:00 and tzid Europe/Amsterdam. Applies to this nest and to the items under it that set nothing of their own; mode null clears this nest's own setting. A cadence re-checks one item until it is done, so it fits an open-ended role or project, or a check wanted more often than daily, held by one standing task under the role that is assigned to the agent and stays open. A job that repeats daily or less often, such as a weekly report, fits a recurring task instead (nestr_set_recurrence), where each occurrence runs when it comes due. `complexity` is a ceiling on how capable a model the agent's runs on this nest may use, set per nest like the mode and the cadence. easy is always the cheapest model. medium is the cheapest or the mid model, chosen per run. hard is any model, chosen per run. auto is chosen per run with no ceiling, except that scheduled runs stop at medium. It never forces a more expensive model: within the ceiling an easy run still gets a cheaper one. It covers the agent's own runs on the nest (scheduled, assigned and due work) under either mode, not a person chatting with the agent. `complexity` alone, with no mode, changes only the ceiling; sending the mode and cadence again restarts the schedule from now. Requires assign rights on the nest. nestr_help('agents') covers choosing a rhythm.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4728,16 +4735,16 @@ export const toolDefinitions = [
       },
       required: ["nestId", "agentUserId"],
     },
-    ...mutating("Set agent mode"),
+    ...destructive("Set agent mode"),
   },
   {
     name: "nestr_workspace_docs",
-    description: "The workspace's reference documents: an organisation constitution, a staff handbook, an onboarding guide, whatever this workspace uploaded for its agents to draw on. CALL THIS WITH NO ARGUMENTS FIRST to see what exists — the index lists each document with a description of what it holds and when to read it, and costs almost nothing. Then `search` across them for the passage that answers a question, or `fileId` to read one document. Prefer `search` over reading a whole document: the large ones run past half a million characters, and the answer is usually one section. These are the organisation's own words about how it works, so they outrank your general knowledge about how organisations work; where a document covers the question, quote it rather than reasoning from first principles. Nothing here is guaranteed to exist: a workspace that uploaded nothing returns an empty index, which is an answer, not an error. Auth: any valid token with access to the workspace.",
+    description: "The workspace's reference documents: an organisation constitution, a staff handbook, an onboarding guide, whatever this workspace uploaded for its agents to draw on. With no arguments it returns the index: each document with a description of what it holds, at almost no cost. `search` returns the passages across all documents that match, and `fileId` reads one document. Large documents run past half a million characters, and a search returns only the matching sections. These are the organisation's own words about how it works. A workspace that uploaded nothing returns an empty index, which is an answer, not an error. Auth: any valid token with access to the workspace.",
     inputSchema: {
       type: "object" as const,
       properties: {
         workspaceId: { type: "string", description: "Workspace whose documents to read. Omit when you can only reach one." },
-        search: { type: "string", description: "Find the passages across all the documents that match this. Use words the document would use, not the user's phrasing." },
+        search: { type: "string", description: "Find the passages across all the documents that match this. It matches the documents' own words." },
         fileId: { type: "string", description: "Read one document, from the index or from a search hit." },
         offset: { type: "number", description: "With fileId, continue from a previous nextOffset, or from a search hit's offset." },
       },
@@ -4746,7 +4753,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_nest_files",
-    description: "List a nest's file attachments. Images pasted into the nest's text are deliberately excluded — they belong to the text that references them; the inline_images hint counts those and their ids come from the references in the content. A comment ID works too — files are keyed by nestId, so pass a comment ID to see files attached to that comment. Returns each file's id, name, contentType and size. In a workspace that keeps attachments in its own storage (SharePoint, OneDrive, Google Drive) the list also says where each file lives and gives its address there; a storage the user has not signed in to is named with a link to sign in once in Nestr. Use nestr_read_file with a returned id to read one (JPEG/PNG/GIF/WebP come back as viewable image content; SVG comes back as its markup). Auth: any valid token with access to the nest.",
+    description: "List a nest's file attachments. Images pasted into the nest's text are deliberately excluded — they belong to the text that references them; the inline_images hint counts those and their ids come from the references in the content. A comment ID works too — files are keyed by nestId, and a comment ID returns the files attached to that comment. Returns each file's id, name, contentType and size. In a workspace that keeps attachments in its own storage (SharePoint, OneDrive, Google Drive) the list also says where each file lives and gives its address there; a storage the user has not signed in to is named with a link to sign in once in Nestr. nestr_read_file takes a returned id (JPEG/PNG/GIF/WebP come back as viewable image content; SVG comes back as its markup). Auth: any valid token with access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4758,7 +4765,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_read_file",
-    description: "Read a single file attachment on a nest (or comment). Branches on contentType: JPEG, PNG, GIF and WebP return as viewable image content so you can see them (very large images return metadata only); JSON, XML and text (application/json, text/*, and SVG, which is markup) return as decoded UTF-8 text (large text is truncated); PDFs, other image formats and everything else return their metadata only (cannot be inlined). A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is fetched from there with the user's own sign-in in Nestr, so no separate sign-in is needed here; a Google Doc, Sheet or Slides arrives as Markdown, CSV or text. Without that sign-in the error is STORAGE_SIGN_IN_REQUIRED and its hint carries the link to give the user. Get file ids from nestr_get_nest_files, or, for an image pasted into a nest's text, from the ![name](/file/download?id=FILE_ID&name=NAME) reference in its content — those are not listed by nestr_get_nest_files but are readable here. A comment ID works as the nestId. Auth: any valid token with access to the nest.",
+    description: "Read a single file attachment on a nest (or comment). Branches on contentType: JPEG, PNG, GIF and WebP return as viewable image content so you can see them (very large images return metadata only); JSON, XML and text (application/json, text/*, and SVG, which is markup) return as decoded UTF-8 text (large text is truncated); PDFs, other image formats and everything else return their metadata only (cannot be inlined). A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is fetched from there with the user's own sign-in in Nestr, so no separate sign-in is needed here; a Google Doc, Sheet or Slides arrives as Markdown, CSV or text. Without that sign-in the error is STORAGE_SIGN_IN_REQUIRED and its hint carries the user's sign-in link. File ids come from nestr_get_nest_files, or, for an image pasted into a nest's text, from the ![name](/file/download?id=FILE_ID&name=NAME) reference in its content — those are not listed by nestr_get_nest_files but are readable here. A comment ID works as the nestId. Auth: any valid token with access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4771,7 +4778,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_upload_file",
-    description: "Upload a file and attach it to a nest (or comment; files are keyed by nestId, so a comment ID attaches the file to that comment). Provide the file one of two ways: content (UTF-8 text, for text-native files you author directly such as .md, .csv, .json, .html, .svg, or code) or dataBase64 (base64-encoded bytes you already have). For a binary file on disk (an image, a PDF) when you can run shell commands, use nestr_get_upload_url instead: writing the bytes out as base64 is slow, costly, and one wrong character corrupts the file. Any content type is accepted; the upload is rejected if it exceeds the server's maximum size (default 10MB). Returns the new file's descriptor (id, name, contentType, size). To show an image inside the nest's text rather than as an attachment, pass inline: true and put the returned markdown reference in the description. Auth: a token with write access to the nest.",
+    description: "Upload a file and attach it to a nest (or comment; files are keyed by nestId, so a comment ID attaches the file to that comment). Provide the file one of two ways: content (UTF-8 text, for text-native files you author directly such as .md, .csv, .json, .html, .svg, or code) or dataBase64 (base64-encoded bytes you already have). Base64 is slow and costly for a large file, and one wrong character corrupts it; nestr_get_upload_url takes a file on disk as raw bytes. Any content type is accepted; the upload is rejected if it exceeds the server's maximum size (default 10MB). Returns the new file's descriptor (id, name, contentType, size). With inline: true an image is not listed as an attachment: the result carries a markdown reference, and the image shows wherever the nest's text holds that reference. Auth: a token with write access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4788,7 +4795,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_upload_url",
-    description: "Get a single-use URL for attaching a file on disk to a nest (or comment) as raw bytes, with no base64. Use this instead of nestr_upload_file's dataBase64 for any binary file (an image, a PDF, an archive) when you can run shell commands. Then run the returned curl command with the real file path, e.g. curl --data-binary @screenshot.png '<url>'. The upload needs no API key and stores the file under the name and contentType given here; its response is the new file's descriptor. The URL works once and expires after about 10 minutes, and a body over maxBytes is refused. A refused upload (too large, empty, not allowed) leaves the URL usable for a retry. To show an image inside the nest's text rather than as an attachment (a screenshot in a task description, say), pass inline: true; the upload's response then carries markdown, the reference to put in the description. Auth: a token with write access to the nest.",
+    description: "Get a single-use URL for attaching a file on disk to a nest (or comment) as raw bytes, with no base64. Suits any binary file (an image, a PDF, an archive) where shell commands can run. The response carries a curl command that takes the real file path, e.g. curl --data-binary @screenshot.png '<url>'. The upload needs no API key and stores the file under the name and contentType given here; its response is the new file's descriptor. The URL works once and expires after about 10 minutes, and a body over maxBytes is refused. A refused upload (too large, empty, not allowed) leaves the URL usable for a retry. To show an image inside the nest's text rather than as an attachment (a screenshot in a task description, say), pass inline: true; the upload's response then carries markdown, the reference to put in the description. Auth: a token with write access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4803,7 +4810,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_delete_file",
-    description: "Delete a file attachment from a nest (or comment). Get the file id from nestr_get_nest_files. A comment ID works as the nestId. This permanently removes a file kept in Nestr. A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is only unlinked from the nest and stays in that storage. Auth: a token with delete access to the nest.",
+    description: "Delete a file attachment from a nest (or comment). File ids come from nestr_get_nest_files. A comment ID works as the nestId. This permanently removes a file kept in Nestr. A file in the workspace's own storage (SharePoint, OneDrive, Google Drive) is only unlinked from the nest and stays in that storage. Auth: a token with delete access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -5829,14 +5836,15 @@ async function _handleToolCall(
           username: parsed.username,
           fullName: parsed.fullName,
           language: parsed.language,
-        });
+        }).catch(explainInviteDomainRefusal);
         return formatResult({ message: "User added to workspace successfully", user });
       }
 
       case "nestr_get_label": {
         const parsed = schemas.getLabel.parse(args);
         const label = await client.getLabel(parsed.workspaceId, parsed.labelId);
-        return formatResult(label);
+        const hint = hiddenLabelHint(label, parsed.labelId);
+        return formatResult(hint ? { hint, ...label } : label);
       }
 
       case "nestr_get_insight_history": {
@@ -6077,7 +6085,7 @@ async function _handleToolCall(
 
       case "nestr_start_dm_thread": {
         const parsed = schemas.startDMThread.parse(args);
-        const result = await client.createDMThread(parsed.user, parsed.title);
+        const result = await client.createDMThread(parsed.user, parsed.title).catch(explainAgentOnlyDM);
         return formatResult({ message: "Thread started", thread: result });
       }
 
@@ -6357,7 +6365,9 @@ async function _handleToolCall(
       case "nestr_get_daily_plan": {
         schemas.getDailyPlan.parse(args);
         const items = await client.getDailyPlan();
-        return formatResult(completableResponse(compactResponse(items), "daily-plan", "Daily Plan"));
+        const { items: rows, ...head } = completableResponse(compactResponse(items), "daily-plan", "Daily Plan");
+        const hint = dueOrOverdueHint(head.dueOrOverdue);
+        return formatResult({ ...head, ...(hint ? { hint } : {}), items: rows });
       }
 
       case "nestr_get_waiting_list": {
@@ -7493,6 +7503,43 @@ async function scheduledChangeResult(
     }
     throw error;
   }
+}
+
+function dueOrOverdueHint(count: unknown): string | undefined {
+  if (typeof count !== "number" || count <= 0) return undefined;
+  return `${count} of the user's open todos and projects ${count === 1 ? "is" : "are"} due today or overdue. `
+    + "This list does not include them for that reason alone; nestr_get_due_list has them. "
+    + "Offer the user that list, and do not add these items to Today yourself.";
+}
+
+// Only an explicit false hides a label: one that omits autoComplete is shown normally.
+function hiddenLabelHint(label: unknown, labelId: string): string | undefined {
+  const record = label as { autoComplete?: unknown; data?: { autoComplete?: unknown } } | null;
+  if ((record?.data ?? record)?.autoComplete !== false) return undefined;
+  return "People cannot see this label: it is left out of the label picker and not drawn on an item that carries it. "
+    + "Two routes do work: typing its exact id in the add/remove label dialog, and searching for "
+    + `label:${labelId}.`;
+}
+
+function explainAgentOnlyDM(error: unknown): never {
+  if (error instanceof NestrApiError && /needs at least one person|dm-needs-a-human/i.test(error.message)) {
+    error.code = "VALIDATION";
+    error.retryable = false;
+    error.hint = "A direct message needs a person in it. This is by design, not a missing permission. "
+      + "A comment on the work that mentions the other agent, or a tension on the role that owns the work, reaches it.";
+  }
+  throw error;
+}
+
+function explainInviteDomainRefusal(error: unknown): never {
+  if (error instanceof NestrApiError
+    && /cannot provision/i.test(error.message)
+    && !/not a valid email/i.test(error.message)) {
+    error.hint = "This limit applies to this tool, not to the workspace. The in-app invite (Workspace settings, Users, "
+      + "\"Invite users\") accepts any address, with no domain check. Clearing the workspace's domain list does not lift "
+      + "the limit and breaks auto-join.";
+  }
+  throw error;
 }
 
 function formatResult(data: unknown): ToolResult {
