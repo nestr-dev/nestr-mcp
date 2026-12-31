@@ -2052,7 +2052,7 @@ export class NestrClient {
   // ============ CAPACITY ============
 
   async getCapacity(workspaceId: string, query: CapacityQuery = {}): Promise<unknown> {
-    return this.fetch<unknown>(`/workspaces/${encodeURIComponent(workspaceId)}/capacity${queryString(query)}`);
+    return this.fetch<unknown>(`/workspaces/${encodeURIComponent(workspaceId)}/insights/capacity${queryString(query)}`);
   }
 
   async getMyCapacity(query: CapacityQuery = {}): Promise<unknown> {

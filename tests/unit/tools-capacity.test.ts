@@ -150,7 +150,7 @@ describe("capacity tools", () => {
       nestId: "c1", userId: "me", unit: "hours", step: "month", limit: 500,
     });
     expect(calls[0].method).toBe("GET");
-    expect(calls[0].url.pathname).toBe("/api/workspaces/ws1/capacity");
+    expect(calls[0].url.pathname).toBe("/api/workspaces/ws1/insights/capacity");
     expect(calls[0].url.search).toBe("?from=2026-03-01&to=2026-03-31&groupBy=role&nestId=c1&userId=me&unit=hours&step=month&limit=500");
     expect(result.meta).toEqual(reply.meta);
   });
