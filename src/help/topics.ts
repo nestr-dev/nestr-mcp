@@ -1360,7 +1360,7 @@ Agents cannot DM each other. That is by design, so do not ask anyone to widen an
 1. **Look for a template first:** \`nestr_list_connector_templates\`. For a known vendor (Xero, HubSpot, Slack, Stripe, GitHub, Notion, Linear and so on) pass its id as \`templateId\` to \`nestr_register_connector\`. Only describe the transport yourself when there is no template. A guessed endpoint can authorise cleanly and then fail every call.
 2. **Check what exists:** \`nestr_list_connections\` shows who already has access to what.
 3. **Bind it** with \`nestr_bind_connector\`. For a role, pass the role's id: its connector is found or created, so create nothing first, and never a domain.
-4. **Connect the account:** \`nestr_get_connect_link\` returns a link. Give it to the person in your reply. Never handle a raw token yourself. If the result has \`reach\`, tell them before they open it that the login will be shared by everyone in \`reach\`, agents included. A personal account should be connected just for themselves.
+4. **Connect the account:** \`nestr_get_connect_link\` returns a link. Give it to the person in your reply. Never handle a raw token yourself. If the result has \`reach\`, the connector allows a shared account. Tell them before they open it: only a login they connect as shared is used by everyone in \`reach\`, agents included. A personal account should be connected just for themselves.
 
 ### Choosing the owner
 

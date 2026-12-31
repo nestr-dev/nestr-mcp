@@ -536,7 +536,7 @@ const HINT_ENDPOINT_TOOL_MAPPINGS: readonly EndpointToolMapping[] = [
     tool: "nestr_escalate_to_support",
     pathParamNames: ["threadId"],
     bodyParams: new Set(["reason"]),
-    note: "Also takes confirm: true, which states that the person asked for a human or said yes to one.",
+    note: "Requires confirm: true, which states that the person asked for a human or said yes to one.",
   },
   {
     method: "GET",
@@ -1468,7 +1468,7 @@ const CLEAN_TEXT_DESC =
 
 // A text tab's body sits in `fields` under `<tabId>_texttab`: a page of notes per row.
 const LIST_TEXT_TAB_NOTE =
-  " Rows leave out text tab bodies (`fields` keys ending in `_texttab`); read those with nestr_get_nest.";
+  " Rows leave out text tab bodies (`fields` keys ending in `_texttab`); nestr_get_nest returns them.";
 
 const SORT_DESCRIPTION =
   "Sort field: title, createdAt, updatedAt, due, activityAt, order. Prefix '-' to reverse. For 'recently active' use '-activityAt' (includes children), not '-updatedAt' (own edits only).";
@@ -3272,7 +3272,7 @@ export const toolDefinitions = [
         },
         unread: { type: "boolean", description: "true for comments you have not read, false for the ones you have. Omit for all. Looks at top-level comments: a new reply under one you have already read is not returned with true. Combine with depth to sweep a circle for what you have missed." },
         limit: { type: "number", description: "Top-level comments per page, each with its replies nested inside. Default and maximum 50. hasMore and nextPage in the response say whether there is more." },
-        page: { type: "number", description: "Page number (1-indexed). Pass nextPage from the previous response. With unread set, meta counts all comments before that filter, so go by hasMore rather than meta.total_pages." },
+        page: { type: "number", description: "Page number (1-indexed). Pass nextPage from the previous response. With unread set, hasMore reflects the unread filter, while meta.total_pages counts all comments before it." },
         sort: { type: "string", description: "Field to order by, - prefix for descending. createdAt runs from oldest to newest, -createdAt returns the newest comments first." },
       },
       required: ["nestId"],
@@ -4431,7 +4431,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_connectors",
-    description: "List the workspace's connector catalog: the mcp / cli / api templates an admin has registered. Each entry holds no secret and shows its type, name, authStrategy, config, capabilities, exposure ({ userAgent, domainGated }) and whether it is enabled. Typical flow: register a connector, then bind it to a role with nestr_bind_connector (ownerType 'role'; the role's connector for it is found or created), then a human or agent connects the account via the connector's Connect button (the secret is captured out-of-band, never by the agent). Auth: any valid token can list.",
+    description: "List the workspace's connector catalog: the mcp / cli / api templates an admin has registered. Each entry holds no secret and shows its type, name, authStrategy, config, capabilities, exposure ({ userAgent, domainGated }) and whether it is enabled. A registered connector reaches a role through nestr_bind_connector (ownerType 'role'; the role's connector for it is found or created), after which a human or agent connects the account via the connector's Connect button (the secret is captured out-of-band, never by the agent). Auth: any valid token can list.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -4778,7 +4778,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_upload_file",
-    description: "Upload a file and attach it to a nest (or comment; files are keyed by nestId, so a comment ID attaches the file to that comment). Provide the file one of two ways: content (UTF-8 text, for text-native files you author directly such as .md, .csv, .json, .html, .svg, or code) or dataBase64 (base64-encoded bytes you already have). Base64 is slow and costly for a large file, and one wrong character corrupts it; nestr_get_upload_url takes a file on disk as raw bytes. Any content type is accepted; the upload is rejected if it exceeds the server's maximum size (default 10MB). Returns the new file's descriptor (id, name, contentType, size). To show an image inside the nest's text rather than as an attachment, pass inline: true and put the returned markdown reference in the description. Auth: a token with write access to the nest.",
+    description: "Upload a file and attach it to a nest (or comment; files are keyed by nestId, so a comment ID attaches the file to that comment). Provide the file one of two ways: content (UTF-8 text, for text-native files you author directly such as .md, .csv, .json, .html, .svg, or code) or dataBase64 (base64-encoded bytes you already have). Base64 is slow and costly for a large file, and one wrong character corrupts it; nestr_get_upload_url takes a file on disk as raw bytes. Any content type is accepted; the upload is rejected if it exceeds the server's maximum size (default 10MB). Returns the new file's descriptor (id, name, contentType, size). With inline: true an image is not listed as an attachment: the result carries a markdown reference, and the image shows wherever the nest's text holds that reference. Auth: a token with write access to the nest.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -7508,7 +7508,8 @@ async function scheduledChangeResult(
 function dueOrOverdueHint(count: unknown): string | undefined {
   if (typeof count !== "number" || count <= 0) return undefined;
   return `${count} of the user's open todos and projects ${count === 1 ? "is" : "are"} due today or overdue. `
-    + "This list does not include them for that reason alone; nestr_get_due_list has them.";
+    + "This list does not include them for that reason alone; nestr_get_due_list has them. "
+    + "Offer the user that list, and do not add these items to Today yourself.";
 }
 
 // Only an explicit false hides a label: one that omits autoComplete is shown normally.

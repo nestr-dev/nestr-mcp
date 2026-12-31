@@ -39,11 +39,11 @@ describe("DM hint endpoints translate to tool calls", () => {
       purpose: "Bring in a human",
       method: "POST",
       path: "/api/users/me/dm/t1/escalate",
-      body: { reason: "stuck" },
+      body_example: { reason: "stuck" },
     } as never);
     expect(call?.tool).toBe("nestr_escalate_to_support");
-    expect(call?.parametersExample).not.toHaveProperty("confirm");
-    expect(call?.notes).toMatch(/confirm: true.*asked for a human or said yes/);
+    expect(call?.parametersExample).toEqual({ threadId: "t1", reason: "stuck" });
+    expect(call?.notes).toMatch(/^Requires confirm: true.*asked for a human or said yes/);
   });
 
   it("keeps GET and PATCH on a thread apart", () => {

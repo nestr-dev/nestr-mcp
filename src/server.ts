@@ -97,7 +97,7 @@ On an \`AUTH_\` error call \`nestr_diagnose\`; it works without sign-in. \`AUTH_
 ## Working in Nestr
 
 - **Search** with \`completed:false\` for active work. Syntax: topic "search".
-- **People:** show names or emails, never bare user ids. A role's \`users\` are its fillers.
+- **People:** show names or emails, never bare user ids unless asked for. A role's \`users\` are its fillers.
 - **Links:** use the \`url\` on each item, never one you assemble. Topic "linking".
 - **Rights:** check with \`rights: true\` on \`nestr_get_nest\` instead of inferring them.
 - **Labels** set an item's type, with one prime label per item (project, role, tension, meeting, ...). Topic "labels".

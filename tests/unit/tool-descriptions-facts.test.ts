@@ -19,6 +19,12 @@ const STEERING: RegExp[] = [
   /\b(use|call) (this|it)\b/i,
   /\b(at session start|when presenting|mention it|which you call first)\b/i,
   /\b(quote|report) (both|it|that|no other)\b/i,
+  // An order that ends in another tool: "read those with nestr_x", "get ids from nestr_x". A bare
+  // verb after the first sentence only: "Get data points for a metric from nestr_x" is a tool's summary.
+  /([.;:,(] |\b(?:then|and|or|so|to) )(read|get|fetch|find|bind|open|list|look|pass|send|add|set|connect|register|take|search|change|remove)\b[^.;:]*\b(with|from|via|through|using|in|to) `?nestr_/i,
+  /\b(put|paste|insert|place) the (returned|result|reference|link|id)\b/i,
+  /\bto give (it to )?(the|a) (user|person)\b/i,
+  /\bgo by\b/i,
 ];
 
 const steeringIn = (text: string) => STEERING.flatMap((p) => text.match(p)?.[0] ?? []);
@@ -38,6 +44,13 @@ describe("tool and parameter descriptions state facts", () => {
     "Check proactively.",
     "quote both whenever you report a value or a change",
     "each run costs credit, so suggest the slowest rhythm that does the job",
+    "Rows leave out text tab bodies; read those with nestr_get_nest.",
+    "register a connector, then bind it to a role with nestr_bind_connector",
+    "pass inline: true and put the returned markdown reference in the description",
+    "Returns each file's id. Use nestr_read_file with a returned id to read one",
+    "Read an attachment. Get file ids from nestr_get_nest_files",
+    "its hint carries the link to give the user",
+    "meta counts all comments, so go by hasMore rather than meta.total_pages",
   ])("recognises steering: %s", (text) => {
     expect(steeringIn(text)).not.toEqual([]);
   });

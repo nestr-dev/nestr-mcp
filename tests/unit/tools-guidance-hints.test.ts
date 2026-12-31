@@ -32,6 +32,8 @@ describe("guidance in the response", () => {
       const { body } = await call("nestr_get_daily_plan");
       expect(body.hint).toMatch(/^3 .*due today or overdue/);
       expect(body.hint).toContain("nestr_get_due_list");
+      // Nestr's own runtime never sees the server instructions, so the hint carries the rule itself.
+      expect(body.hint).toMatch(/Offer .*do not add .* to Today yourself/);
       expect(Object.keys(body).indexOf("hint")).toBeLessThan(Object.keys(body).indexOf("items"));
       expect(body.items).toHaveLength(1);
     });
