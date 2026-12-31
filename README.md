@@ -193,8 +193,7 @@ Ask your AI assistant things like:
 | Tool | Description |
 |------|-------------|
 | `nestr_get_capacity` | Estimated effort and allocations by person, role or circle (read-only) |
-| `nestr_get_my_capacity` | Your own effort by role, availability, state and allocations (read-only, OAuth only) |
-| `nestr_set_capacity_state` | Set or clear your own state, only when you ask for it (OAuth only) |
+| `nestr_get_my_capacity` | Your own effort by role, availability and allocations (read-only, OAuth only) |
 | `nestr_get_availability` | A member's availability and time away (read-only, OAuth only) |
 | `nestr_set_availability` | Replace a member's availability or time away (OAuth only) |
 | `nestr_list_allocations` | Who is allocated how much on a project or to-do (read-only, OAuth only) |

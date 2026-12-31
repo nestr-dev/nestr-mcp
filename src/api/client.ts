@@ -2059,13 +2059,6 @@ export class NestrClient {
     return this.fetch<unknown>(`/users/me/capacity${queryString(query)}`);
   }
 
-  async setCapacityState(value: string | null, workspaceId?: string): Promise<unknown> {
-    return this.fetch<unknown>("/users/me/capacity-state", {
-      method: "PUT",
-      body: JSON.stringify({ workspaceId, value }),
-    });
-  }
-
   async getAvailability(workspaceId: string, userId: string): Promise<{ status: string; data?: Partial<Availability> }> {
     return this.fetch(availabilityPath(workspaceId, userId));
   }

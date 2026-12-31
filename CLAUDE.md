@@ -336,7 +336,6 @@ The server exposes these tools to AI assistants:
 | `nestr_compare_insight_circles` | `GET /workspaces/{id}/insights/{mid}/circles` |
 | `nestr_get_capacity` | `GET /workspaces/{id}/insights/capacity` |
 | `nestr_get_my_capacity` | `GET /users/me/capacity` (OAuth only) |
-| `nestr_set_capacity_state` | `PUT /users/me/capacity-state` (OAuth only) |
 | `nestr_get_availability` | `GET /workspaces/{id}/users/{uid}/availability` (OAuth only) |
 | `nestr_set_availability` | `PATCH` on the same path (OAuth only; replaces both lists, so a list not given is read first and sent back) |
 | `nestr_list_allocations` | `GET /nests/{id}/allocations` (OAuth only) |

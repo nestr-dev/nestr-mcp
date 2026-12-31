@@ -1689,7 +1689,7 @@ Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own hi
 
 ### Capacity
 
-The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do, and \`nestr_set_capacity_state\`, only when the person asks. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together.
+The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, and \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together.
 
 How to read the effort:
 

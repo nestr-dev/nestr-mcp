@@ -1493,7 +1493,6 @@ const CAPACITY_BY_DESC =
   "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. Every percentage is then that kind's part of the work in its own row. Without by it is the row's share of all work. Only with unit percent and without userId.";
 const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
 const OWN_WORKSPACE_DESC = "Workspace ID. Can be left out when the token is limited to one workspace.";
-const CAPACITY_STATE_DESC = "room (has room), right (about right) or stretched. null clears it.";
 const AVAILABILITY_USER_DESC = "User ID, or 'me' for the person you act for";
 const AVAILABILITY_DESC =
   "The whole list. Each entry applies from its day until the next one. percentage is 0 to 100, of weeklyHours or else a full-time week.";
@@ -1767,12 +1766,6 @@ export const schemas = {
     from: capacityDay.optional().describe(CAPACITY_FROM_DESC),
     to: capacityDay.optional().describe(CAPACITY_TO_DESC),
     unit: capacityUnit.optional().describe(CAPACITY_UNIT_DESC),
-  }),
-
-  // Strict, because a dropped userId would set the state of the wrong person.
-  setCapacityState: z.strictObject({
-    workspaceId: z.string().optional().describe(OWN_WORKSPACE_DESC),
-    value: z.enum(["room", "right", "stretched"]).nullable().describe(CAPACITY_STATE_DESC),
   }),
 
   getAvailability: z.object({
@@ -3052,7 +3045,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_my_capacity",
-    description: "Your own effort by role next to your availability, state and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + MY_CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
+    description: "Your own effort by role next to your availability and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + MY_CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3064,20 +3057,6 @@ export const toolDefinitions = [
       additionalProperties: false,
     },
     ...readOnly("Get my capacity"),
-  },
-  {
-    name: "nestr_set_capacity_state",
-    description: "Set or clear the capacity state of the person you act for. It shows on their avatar to people who may see their capacity. Use it only when the person asks for it. Never infer a state from workload, effort, allocations or a conversation. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
-    inputSchema: {
-      type: "object" as const,
-      properties: {
-        workspaceId: { type: "string", description: OWN_WORKSPACE_DESC },
-        value: { type: ["string", "null"], enum: ["room", "right", "stretched", null], description: CAPACITY_STATE_DESC },
-      },
-      required: ["value"],
-      additionalProperties: false,
-    },
-    ...mutating("Set capacity state"),
   },
   {
     name: "nestr_get_availability",
@@ -5930,11 +5909,6 @@ async function _handleToolCall(
       case "nestr_get_my_capacity": {
         const query = schemas.getMyCapacity.parse(args);
         return await capacityResult(() => client.getMyCapacity(query));
-      }
-
-      case "nestr_set_capacity_state": {
-        const parsed = schemas.setCapacityState.parse(args);
-        return await capacityResult(() => client.setCapacityState(parsed.value, parsed.workspaceId));
       }
 
       case "nestr_get_availability": {

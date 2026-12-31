@@ -31,7 +31,7 @@ const tool = (name: string) => toolDefinitions.find((t) => t.name === name)!;
 const refusal = (status: number, message: string): Reply => ({ status, body: { status: "error", message } });
 
 const reads = ["nestr_get_capacity", "nestr_get_my_capacity", "nestr_get_availability", "nestr_list_allocations"];
-const writes = ["nestr_set_availability", "nestr_set_capacity_state", "nestr_save_allocation", "nestr_remove_allocation"];
+const writes = ["nestr_set_availability", "nestr_save_allocation", "nestr_remove_allocation"];
 
 const current = {
   availability: [{ from: "2026-01-05", percentage: 80, weeklyHours: 36 }],
@@ -51,16 +51,14 @@ describe("capacity tools", () => {
     expect(destructive).toEqual(["nestr_set_availability", "nestr_remove_allocation"]);
   });
 
-  it.each(["nestr_get_my_capacity", "nestr_set_capacity_state", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
+  it.each(["nestr_get_my_capacity", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
     expect(tool(name).inputSchema).toHaveProperty("additionalProperties", false);
   });
 
-  it("says what the numbers mean and when a state may be set", () => {
+  it("says what the numbers mean", () => {
     const report = tool("nestr_get_capacity").description;
     ["estimate", "not hours worked", "assumed", "the same for everyone",
       "as other work", "never zero"].forEach((word) => expect(report).toContain(word));
-    expect(tool("nestr_set_capacity_state").description).toMatch(/only when the person asks/i);
-    expect(tool("nestr_set_capacity_state").description).toMatch(/never infer a state/i);
     expect(tool("nestr_set_availability").description).toMatch(/leave out is lost/i);
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
@@ -136,12 +134,6 @@ describe("capacity tools", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("set_capacity_state leaves workspaceId out when not given", async () => {
-    const calls = stubApi();
-    await call("nestr_set_capacity_state", { value: "room" });
-    expect(calls[0].body).toStrictEqual({ value: "room" });
-  });
-
   it("get_capacity passes every filter and keeps meta", async () => {
     const reply = { status: "success", meta: { from: "2026-03-01" }, data: { rows: [] } };
     const calls = stubApi({ body: reply });
@@ -180,21 +172,6 @@ describe("capacity tools", () => {
     expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
     expect(calls[0].url.pathname + calls[0].url.search).toBe("/api/users/me/capacity");
     expect(calls[1].url.search).toBe("?workspaceId=ws1&from=2026-03-01&unit=fte");
-  });
-
-  it.each([["room"], ["right"], ["stretched"], [null]])("set_capacity_state sends %s", async (value) => {
-    const calls = stubApi();
-    const result = await call("nestr_set_capacity_state", { workspaceId: "ws1", value });
-    expect(result.isError).toBe(false);
-    expect(calls[0].method).toBe("PUT");
-    expect(calls[0].url.pathname).toBe("/api/users/me/capacity-state");
-    expect(calls[0].body).toEqual({ workspaceId: "ws1", value });
-  });
-
-  it.each([[{}], [{ value: "busy" }]])("set_capacity_state refuses %o", async (args) => {
-    const calls = stubApi();
-    expect((await call("nestr_set_capacity_state", args)).code).toBe("VALIDATION");
-    expect(calls).toHaveLength(0);
   });
 
   it("set_availability sends both lists without reading first", async () => {
@@ -238,7 +215,6 @@ describe("capacity tools", () => {
   });
 
   it.each([
-    ["nestr_set_capacity_state", { workspaceId: "ws1", userId: "u1", value: "room" }, "userId"],
     ["nestr_save_allocation", { nestId: "n1", allocationID: "a1", amount: 8 }, "allocationID"],
     ["nestr_set_availability", { workspaceId: "ws1", userId: "me", timeAway: [], versionId: "seen" }, "versionId"],
   ])("%s refuses an argument it does not know instead of leaving it out", async (name, args, unknown) => {
