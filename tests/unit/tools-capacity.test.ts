@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { handleToolCall, toolDefinitions, READONLY_TOOL_NAMES } from "../../src/tools/index.js";
+import { handleToolCall, schemas, toolDefinitions, READONLY_TOOL_NAMES } from "../../src/tools/index.js";
 import { NestrClient } from "../../src/api/client.js";
+import { HELP_TOPICS } from "../../src/help/topics.js";
 
 // Each tool calls one capacity route. Who may see or change what is decided there,
 // so the routes are mocked and these tests pin what is sent and what comes back.
@@ -62,6 +63,20 @@ describe("capacity tools", () => {
     expect(tool("nestr_set_capacity_state").description).toMatch(/never infer a state/i);
     expect(tool("nestr_set_availability").description).toMatch(/leave out is lost/i);
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
+  });
+
+  it("says how effort is added up, and that an empty one is no recent activity", () => {
+    ["nestr_get_capacity", "nestr_get_my_capacity"].map((name) => tool(name).description).forEach((report) => {
+      expect(report).toContain("all that someone did in a week, weekend included, divides the hours they have that week");
+      expect(report).toContain("not at all after two");
+      expect(report).toContain("An empty effort means no recent activity: it is not an error");
+      expect(report).not.toMatch(/everyone's day/);
+    });
+    const { step } = tool("nestr_get_capacity").inputSchema.properties as Record<string, { description: string }>;
+    expect(step.description).toContain("the days need not add up to their week");
+    expect(schemas.getCapacity.shape.step.description).toBe(step.description);
+    ["divides the hours they have that week", "days need not add up to their week", "had no recent activity in Nestr",
+      "unrecorded: true"].forEach((words) => expect(HELP_TOPICS.insights).toContain(words));
   });
 
   it("explains the percentages of a kind only where one can be asked for", () => {

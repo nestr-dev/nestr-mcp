@@ -1488,7 +1488,7 @@ const capacityDay = z.iso.date("Use a date as YYYY-MM-DD");
 const capacityUnit = z.enum(["percent", "hours", "fte"]);
 const CAPACITY_FROM_DESC = "First day, YYYY-MM-DD. Default: 30 days up to and including `to`.";
 const CAPACITY_TO_DESC = "Last day, YYYY-MM-DD, included. Default: today (UTC). A later day shows allocations ahead.";
-const CAPACITY_STEP_DESC = "What one point of the series covers. Default: a day, or a week for a period of over 93 days, which is never per day.";
+const CAPACITY_STEP_DESC = "What one point of the series covers. Default: a day, or a week for a period of over 93 days, which is never per day. A day divides by what was done that day alone, so the days need not add up to their week.";
 const CAPACITY_BY_DESC =
   "Whose work the percentages are of: person (people themselves), assistant (AI assistants on their behalf) or agent. Every percentage is then that kind's part of the work in its own row. Without by it is the row's share of all work. Only with unit percent and without userId.";
 const CAPACITY_UNIT_DESC = "Default: the person's own choice, else that of the workspace.";
@@ -1506,13 +1506,13 @@ const CAPACITY_DATE_SCHEMA = { type: "string", format: "date" };
 
 // What a percentage is, for each of the two report tools.
 const CAPACITY_PERCENT_NOTE =
-  " In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. With by, each percentage is that kind's part of the work in its own row instead.";
+  " In percent, roles and circles have their share of all work, by people, their AI assistants and agents together. With by, each percentage is that kind's part of the work in its own row instead. These shares are of what was done: a project that is only open is not in them.";
 const MY_CAPACITY_PERCENT_NOTE = " In percent, each role has its share of your own time.";
 // What only the report about more people says.
 const CAPACITY_TOTALS_NOTE = " Totals of roles and circles are the same for everyone; people are listed only when you may see their capacity.";
 // What the report fields mean, shared by the two.
 const CAPACITY_REPORT_NOTE =
-  " Effort is an estimate from activity, not hours worked. Hours and FTE, and the rows of people, are people's time: everyone's day adds up to 100%, so it never says who does too much. "
+  " Effort is an estimate from activity, not hours worked. Hours and FTE, and the rows of people, are people's time: all that someone did in a week, weekend included, divides the hours they have that week, so it never says who does too much. A month is the sum of its weeks, and a period of one day shows that day alone. In that time an open project counts a little, less after a week in which nothing happened in it, and not at all after two. An empty effort means no recent activity: it is not an error, and no proof that someone did nothing. "
   + "over comes only from allocations. overRole: more is allocated on work in a role than the time the person gives that role. An allocation of kind role is what is left of that time beside the work. availability.assumed: nothing was filled in, so a full-time week is assumed. "
   + "Work you cannot see counts in a person's allocated, as other work. unrecorded: nothing was recorded then. null or missing means not shown to you, not recorded or not planned, never zero.";
 

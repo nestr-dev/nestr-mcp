@@ -1691,6 +1691,13 @@ Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own hi
 
 The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do, and \`nestr_set_capacity_state\`, only when the person asks. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together.
 
+How to read the effort:
+
+- It is estimated from activity, per week: all that a person did from Monday to Sunday, weekend included, divides the hours they have that week. Work in a weekend moves the division and adds no hours. A month is the sum of its weeks.
+- With \`step: "day"\`, or for a period of one day, each day divides by what was done that day alone. So days need not add up to their week. Use \`step: "week"\` or \`"month"\` for a trend.
+- A change to a project or to-do weighs most and a comment little. An open project counts a little in a person's time, less after a week in which nothing happened in it, and not at all after two.
+- A person with an empty \`effort\` had no recent activity in Nestr. Say it like that: it is not an error, and it does not mean that they did nothing. \`unrecorded: true\` on a point is something else: nothing is known about those days.
+
 ### Plan Restrictions
 
 - **All plans**: Workspace-level insights (aggregated across the whole organization)
