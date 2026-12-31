@@ -2758,7 +2758,7 @@ export const toolDefinitions = [
         users: {
           type: "array",
           items: { type: "string" },
-          description: "User IDs to assign, for a project or task usually the role filler's. Placing a nest under a role does not assign it: without users it belongs to nobody.",
+          description: "User IDs to assign: for a project or task usually the role filler's, for a meeting everyone who takes part. Placing a nest under a role or circle does not assign it: without users it belongs to nobody, and a meeting has no participants.",
         },
         start: {
           type: "string",

@@ -63,6 +63,13 @@ describe("tool and parameter descriptions state facts", () => {
     expect(places).toContain("nestr_upload_file.filePath");
   });
 
+  // Said only of projects and tasks, 3 of 15 meetings came out with nobody on them.
+  it("says who a meeting's users are, and that nobody is added without them", () => {
+    const users = advertisedText().find(([where]) => where === "nestr_create_nest.users")?.[1];
+    expect(users).toMatch(/for a meeting everyone who takes part/);
+    expect(users).toMatch(/without users .*a meeting has no participants/);
+  });
+
   it("names only help topics that exist, here and in the server instructions", () => {
     const named = [
       ...advertisedText().flatMap(([, text]) => [...text.matchAll(/nestr_help\('([\w-]+)'\)/g)]),
