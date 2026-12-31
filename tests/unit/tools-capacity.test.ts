@@ -52,7 +52,7 @@ describe("capacity tools", () => {
     expect(destructive).toEqual(["nestr_set_availability", "nestr_remove_allocation"]);
   });
 
-  it.each(["nestr_get_my_capacity", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
+  it.each(["nestr_get_capacity", "nestr_get_my_capacity", "nestr_set_availability", "nestr_save_allocation"])("%s advertises that it takes nothing else", (name) => {
     expect(tool(name).inputSchema).toHaveProperty("additionalProperties", false);
   });
 
