@@ -408,6 +408,23 @@ export interface NestFileMeta {
   descriptionSource?: string;
   /** Present only on a search: the passages that matched, best first. */
   matches?: Array<{ excerpt: string; offset: number; score?: number }>;
+  /**
+   * Where the file lives: "nestr", or the workspace's own storage ("sharepoint",
+   * "googledrive"). Absent on servers from before storages, which means Nestr.
+   */
+  storage?: string;
+  /** For a file in a storage: the address that opens it there. */
+  url?: string | null;
+  /** A file from someone's own drive (OneDrive, My Drive): only they see it. */
+  personal?: boolean;
+  /** On a delete of a storage file: the link was removed, the file stays in the storage. */
+  unlinked?: boolean;
+}
+
+/** The files list, with what the API says about it (a storage the caller has not signed in to). */
+export interface NestFileList {
+  files: NestFileMeta[];
+  hints: Array<Record<string, unknown>>;
 }
 
 /** A context document's extracted text, whole or as a resumable slice. */
@@ -437,7 +454,14 @@ export interface NestFile {
   name: string;
   contentType: string;
   size: number;
-  dataBase64: string;
+  /**
+   * The bytes. For a file in the workspace's own storage the API fetches them with
+   * the person's own sign-in. Absent when only the link came back (an older server).
+   */
+  dataBase64?: string;
+  storage?: string;
+  url?: string | null;
+  personal?: boolean;
 }
 
 export interface Role extends Nest {
@@ -828,6 +852,9 @@ export type ErrorCode =
   | "PLAN_REQUIRED"
   // Allowing a shared account is a person's choice in the app, never an API call.
   | "SHARED_ACCOUNT_APP_ONLY"
+  // 409: the file is in the workspace's own storage (SharePoint, OneDrive, Google
+  // Drive) and the person has not signed in to it in Nestr. The hint carries the link.
+  | "STORAGE_SIGN_IN_REQUIRED"
   // Non-auth errors
   | "NOT_FOUND"
   | "VALIDATION"
@@ -861,6 +888,14 @@ export function planRequiredHint(body: unknown): string {
   if (!features.length) return "This feature requires a Pro plan. Upgrade in workspace settings.";
   return "This view is part of the Pro plan. Answer with what is available on the current plan, then offer what Pro adds: "
     + `${features.join("; ")}. A workspace admin can upgrade in workspace settings under Billing.`;
+}
+
+/** How a file storage is named to a person: the API's id, readable. */
+export function storageLabel(storage?: string): string {
+  if (storage === "sharepoint") return "SharePoint and OneDrive";
+  if (storage === "googledrive") return "Google Drive";
+  if (storage === "nestr") return "Nestr";
+  return storage || "the workspace's file storage";
 }
 
 export class NestrApiError extends Error {
@@ -1083,8 +1118,11 @@ export class NestrClient {
 
       // Create error and let it infer the code (401 → AUTH_TOKEN_REJECTED_BY_NESTR,
       // 403 → AUTH_SCOPE_INSUFFICIENT or APP_DISABLED/PLAN_REQUIRED, etc.)
+      const signIn = errorBody as { error?: string; signInUrl?: string; storage?: string } | undefined;
+      const storageSignIn = response.status === 409 && signIn?.error === "sign-in-required";
       const error = new NestrApiError(errorMessage, response.status, endpoint, {
         flow: this.flow,
+        ...(storageSignIn ? { code: "STORAGE_SIGN_IN_REQUIRED" as ErrorCode } : {}),
       });
       error.apiCode = (errorBody as { code?: string } | undefined)?.code;
 
@@ -1125,6 +1163,11 @@ export class NestrClient {
           break;
         case "SERVER_ERROR":
           error.hint = "Server error. Try again in a few moments.";
+          break;
+        case "STORAGE_SIGN_IN_REQUIRED":
+          error.hint = signIn?.signInUrl
+            ? `Give the user this link to sign in to ${storageLabel(signIn.storage)} once in Nestr, then try again: ${signIn.signInUrl}`
+            : "The person has to sign in to the workspace's file storage once in Nestr, then try again.";
           break;
       }
 
@@ -1571,6 +1614,14 @@ export class NestrClient {
     nestId: string,
     options?: { context?: string; search?: string }
   ): Promise<NestFileMeta[]> {
+    return (await this.listNestFiles(nestId, options)).files;
+  }
+
+  /** As getNestFiles, keeping the response's hints. */
+  async listNestFiles(
+    nestId: string,
+    options?: { context?: string; search?: string }
+  ): Promise<NestFileList> {
     const params = new URLSearchParams();
     // The group id the uploading field set. Without it the listing is every
     // attachment on the nest, which for a workspace root is not what a caller
@@ -1581,10 +1632,10 @@ export class NestrClient {
     // production is over half a million characters.
     if (options?.search) params.set("search", options.search);
     const query = params.toString();
-    const response = await this.fetch<{ status: string; data: NestFileMeta[] }>(
+    const response = await this.fetch<{ status: string; data: NestFileMeta[]; hints?: Array<Record<string, unknown>> }>(
       `/nests/${nestId}/files${query ? `?${query}` : ""}`
     );
-    return response.data;
+    return { files: response.data, hints: response.hints ?? [] };
   }
 
   /**
@@ -1659,11 +1710,13 @@ export class NestrClient {
    * Remove a file attachment from a nest (a comment id works too). Wraps
    * DELETE /nests/:id/files/:fileId.
    */
-  async deleteNestFile(nestId: string, fileId: string): Promise<void> {
-    await this.fetch<{ status: string }>(
+  async deleteNestFile(nestId: string, fileId: string): Promise<NestFileMeta | undefined> {
+    // A Nestr file answers { status }; a storage file { status, data } saying it was unlinked.
+    const response = await this.fetch<{ status?: string; data?: NestFileMeta }>(
       `/nests/${nestId}/files/${fileId}`,
       { method: "DELETE" }
     );
+    return response?.data;
   }
 
   // ============ POSTS/COMMENTS ============
