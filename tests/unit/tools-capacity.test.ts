@@ -28,7 +28,8 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { isError: res.isError === true, ...JSON.parse((res.content[0] as { text: string }).text) };
 };
 const tool = (name: string) => toolDefinitions.find((t) => t.name === name)!;
-const refusal = (status: number, message: string): Reply => ({ status, body: { status: "error", message } });
+const refusal = (status: number, message: string, code?: string): Reply =>
+  ({ status, body: { status: "error", message, ...(code ? { code } : {}) } });
 
 const reads = ["nestr_get_capacity", "nestr_get_my_capacity", "nestr_get_availability", "nestr_list_allocations"];
 const writes = ["nestr_set_availability", "nestr_save_allocation", "nestr_remove_allocation"];
@@ -340,5 +341,19 @@ describe("capacity tools", () => {
     stubApi(refusal(status, message));
     const result = await call("nestr_list_allocations", { nestId: "n1" });
     expect(result).toMatchObject({ isError: true, message, code });
+  });
+
+  it.each([
+    ["nestr_get_capacity", { workspaceId: "ws1" }],
+    ["nestr_get_my_capacity", { workspaceId: "ws1" }],
+    ["nestr_get_availability", { workspaceId: "ws1", userId: "u1" }],
+    ["nestr_list_allocations", { nestId: "n1" }],
+    ["nestr_remove_allocation", { nestId: "n1", allocationId: "a1" }],
+  ])("%s says that a workspace does not have it yet, without sending anyone to the settings or a sign-in", async (tool, args) => {
+    const message = "This is not available for this workspace.";
+    stubApi(refusal(403, message, "feature-off"));
+    const result = await call(tool, args);
+    expect(result).toMatchObject({ isError: true, message, code: "APP_DISABLED", retryable: false });
+    expect(result.hint).toContain("not available for this workspace yet");
   });
 });

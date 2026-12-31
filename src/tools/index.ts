@@ -7762,6 +7762,15 @@ async function capacityResult(run: () => Promise<unknown>): Promise<ToolResult> 
     return formatResult(await run());
   } catch (error) {
     if (!(error instanceof NestrApiError)) throw error;
+    // Not released for this workspace. Signing in again, another plan or a setting would not help.
+    if (error.apiCode === "feature-off") {
+      return formatError({
+        ...error.toToolError(),
+        code: "APP_DISABLED",
+        retryable: false,
+        hint: "Capacity Insights is not available for this workspace yet. Nobody in it can switch it on, so do not send them to the settings, the billing page or a new sign-in. Use the other insights tools instead.",
+      });
+    }
     // Below Pro is a 402 here. A 403 saying "planning" or "profile" is not about the plan.
     if (error.status === 403 && error.code === "PLAN_REQUIRED") {
       return formatError({ ...error.toToolError(), code: "AUTH_SCOPE_INSUFFICIENT", hint: undefined });
