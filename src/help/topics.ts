@@ -1746,6 +1746,8 @@ Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own hi
 
 The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, and \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together. The app is not available for every workspace yet: these tools then say so, and nobody in the workspace can change that.
 
+Changing availability: read it first with \`nestr_get_availability\`, and send the whole list back with your change in it and the \`version\` you read. Every entry you leave out is lost. When the change is refused because someone else changed it, read again and redo it.
+
 How to read the effort:
 
 - It is estimated from activity, per week: all that a person did from Monday to Sunday, weekend included, divides the hours they have that week. Work in a weekend moves the division and adds no hours. A month is the sum of its weeks.

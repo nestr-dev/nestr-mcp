@@ -64,6 +64,12 @@ describe("capacity tools", () => {
     expect(tool("nestr_set_availability").description).toContain("nestr_get_availability");
   });
 
+  // Descriptions state facts only, so how to change availability safely is in the help.
+  it("explains in the help how to change availability without losing entries", () => {
+    ["read it first with `nestr_get_availability`", "the `version` you read", "read again and redo it"]
+      .forEach((words) => expect(HELP_TOPICS.insights).toContain(words));
+  });
+
   it("says how effort is added up, and that an empty one is no recent activity", () => {
     ["nestr_get_capacity", "nestr_get_my_capacity"].map((name) => tool(name).description).forEach((report) => {
       expect(report).toContain("all that someone did in a week, weekend included, divides the hours they have that week");

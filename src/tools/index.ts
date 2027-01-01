@@ -1506,7 +1506,7 @@ const OWN_WORKSPACE_DESC = "Workspace ID. Can be left out when the token is limi
 const AVAILABILITY_USER_DESC = "User ID, or 'me' for the person you act for";
 const AVAILABILITY_DESC =
   "The whole list. Each entry applies from its day until the next one. percentage is 0 to 100, of weeklyHours or else a full-time week.";
-const AVAILABILITY_VERSION_DESC = "The version from nestr_get_availability. Send it when you built the lists from what you read there.";
+const AVAILABILITY_VERSION_DESC = "The version from nestr_get_availability, for lists built from what was read there.";
 const TIME_AWAY_DESC = "The whole list of periods without any availability, last day included.";
 const ALLOCATION_ID_DESC = "Change this allocation (from nestr_list_allocations). Leave out to add one.";
 const ALLOCATION_AMOUNT_DESC = "Hours for the whole period, or a percentage of the available hours.";
@@ -3062,7 +3062,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_my_capacity",
-    description: "Your own effort by role next to your availability and allocations. Read-only. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose." + MY_CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
+    description: "Your own effort by role next to your availability and allocations. Read-only. Auth: OAuth only (user-scoped)." + MY_CAPACITY_PERCENT_NOTE + CAPACITY_REPORT_NOTE,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3077,7 +3077,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_get_availability",
-    description: "A member's availability and time away, plus fullTimeHours of the workspace. Read-only. For the person, and for workspace admins who may see that person's capacity. Empty lists mean a full-time week is assumed. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "A member's availability and time away, plus fullTimeHours of the workspace. Read-only. For the person, and for workspace admins who may see that person's capacity. Empty lists mean a full-time week is assumed. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3090,7 +3090,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_set_availability",
-    description: "Change a member's availability and time away, for the person and workspace admins. Read the current values first with nestr_get_availability: each list you send replaces the whole list, and every entry you leave out is lost. Send at least one of the two; the other is read and sent back as it is. With the version you read, the change is refused when someone else changed them since: read again and redo it. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Change a member's availability and time away, for the person and workspace admins. Each list you send replaces the whole list, and every entry you leave out is lost; nestr_get_availability returns the current ones. Takes one of the two or both; one left out stays as it is. With the version from that read, the change is refused when someone else changed them since. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3125,7 +3125,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_list_allocations",
-    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. Warnings that give someone's hours are there only for people whose capacity you may see. null or missing means not shown to you or not planned, never zero. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Who is allocated how much on a project or to-do: allocations, total, warnings and mayEdit. Read-only. Warnings that give someone's hours are there only for people whose capacity you may see. null or missing means not shown to you or not planned, never zero. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3137,7 +3137,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_save_allocation",
-    description: "Add an allocation on a project or to-do, or change one when you pass allocationId. Adding needs userId, amount and unit. Changing updates only what you send. For whoever may change the assignees. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Add an allocation on a project or to-do, or change one when you pass allocationId. Adding needs userId, amount and unit. Changing updates only what you send. For whoever may change the assignees. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -3156,7 +3156,7 @@ export const toolDefinitions = [
   },
   {
     name: "nestr_remove_allocation",
-    description: "Remove an allocation from a project or to-do. For whoever may change the assignees. Auth: OAuth only (user-scoped). On auth failure call nestr_diagnose.",
+    description: "Remove an allocation from a project or to-do. For whoever may change the assignees. Auth: OAuth only (user-scoped).",
     inputSchema: {
       type: "object" as const,
       properties: {
