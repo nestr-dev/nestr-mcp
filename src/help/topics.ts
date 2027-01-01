@@ -1742,11 +1742,24 @@ When a user asks about trends or patterns (e.g., "Are we getting better at gover
 
 Insights are Nestr usage metrics. A metric nest, goal or sprint keeps its own history in a dataseries field, which these tools do not return. Use \`nestr_list_series\` on the nest to find its series, \`nestr_get_series_points\` to read the dated points and \`nestr_add_series_points\` to load past values. Setting the value with \`nestr_update_nest\` records only one point, now.
 
+### Capacity
+
+The Capacity Insights app (under Insights, Pro) has its own tools: \`nestr_get_capacity\` and \`nestr_get_my_capacity\` for estimated effort and allocations, \`nestr_get_availability\` and \`nestr_set_availability\`, and \`nestr_list_allocations\`, \`nestr_save_allocation\` and \`nestr_remove_allocation\` for planning on a project or to-do. A missing or null amount is not zero. In \`nestr_get_capacity\` \`userId\` and \`nestId\` can go together. The app is not available for every workspace yet: these tools then say so, and nobody in the workspace can change that.
+
+Changing availability: read it first with \`nestr_get_availability\`, and send the whole list back with your change in it and the \`version\` you read. Every entry you leave out is lost. When the change is refused because someone else changed it, read again and redo it.
+
+How to read the effort:
+
+- It is estimated from activity, per week: all that a person did from Monday to Sunday, weekend included, divides the hours they have that week. Work in a weekend moves the division and adds no hours. A month is the sum of its weeks.
+- With \`step: "day"\`, or for a period of one day, each day divides by what was done that day alone. So days need not add up to their week. Use \`step: "week"\` or \`"month"\` for a trend.
+- A change to a project or to-do weighs most and a comment little. An open project counts a little in a person's time, less after a week in which nothing happened in it, and not at all after two.
+- A person with an empty \`effort\` had no recent activity in Nestr. Say it like that: it is not an error, and it does not mean that they did nothing. \`unrecorded: true\` on a point is something else: nothing is known about those days.
+
 ### Plan Restrictions
 
 - **All plans**: Workspace-level insights (aggregated across the whole organization)
 - **Pro plan only**: Circle-level insights (\`nestId\` parameter), personal insights (\`userId: "me"\`) and comparing circles side by side (\`nestr_compare_insight_circles\`). Below Pro these return a 402 whose message names what Pro adds; offer that to the person rather than reporting a dead end.
-- \`userId\` and \`nestId\` cannot be combined — user metrics are always workspace-level.`,
+- In the insights tools \`userId\` and \`nestId\` cannot be combined — user metrics are always workspace-level.`,
 
   "api-surface": `## Checking whether the API has something
 

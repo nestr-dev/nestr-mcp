@@ -345,6 +345,13 @@ The server exposes these tools to AI assistants:
 | `nestr_get_insights` | `GET /workspaces/{id}/insights` |
 | `nestr_get_insight_history` | `GET /workspaces/{id}/insights/{mid}/history` |
 | `nestr_compare_insight_circles` | `GET /workspaces/{id}/insights/{mid}/circles` |
+| `nestr_get_capacity` | `GET /workspaces/{id}/insights/capacity` |
+| `nestr_get_my_capacity` | `GET /users/me/capacity` (OAuth only) |
+| `nestr_get_availability` | `GET /workspaces/{id}/users/{uid}/availability` (OAuth only) |
+| `nestr_set_availability` | `PATCH` on the same path (OAuth only; replaces both lists, so a list not given is read first and sent back) |
+| `nestr_list_allocations` | `GET /nests/{id}/allocations` (OAuth only) |
+| `nestr_save_allocation` | `POST /nests/{id}/allocations`, `PATCH /nests/{id}/allocations/{aid}` with `allocationId` (OAuth only) |
+| `nestr_remove_allocation` | `DELETE /nests/{id}/allocations/{aid}` (OAuth only) |
 | `nestr_list_series` | `GET /nests/{id}/series` |
 | `nestr_get_series_points` | `GET /nests/{id}/series/{key}[/{seriesId}]/points` |
 | `nestr_add_series_points` | `POST /nests/{id}/series/{key}[/{seriesId}]/points` |

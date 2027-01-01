@@ -898,6 +898,46 @@ export function storageLabel(storage?: string): string {
   return storage || "the workspace's file storage";
 }
 
+export interface CapacityQuery {
+  workspaceId?: string;
+  from?: string;
+  to?: string;
+  groupBy?: string;
+  nestId?: string;
+  userId?: string;
+  unit?: string;
+  by?: string;
+  step?: string;
+  limit?: number;
+}
+
+export interface Availability {
+  availability: { from: string; percentage: number; weeklyHours?: number }[];
+  timeAway: { from: string; to: string }[];
+  version?: string;
+}
+
+export interface AllocationFields {
+  userId?: string;
+  amount?: number;
+  unit?: string;
+  from?: string;
+  to?: string;
+}
+
+/** "?a=1&b=2" from the given values, leaving out the ones not given. */
+function queryString(values: object): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+const availabilityPath = (workspaceId: string, userId: string) =>
+  `/workspaces/${encodeURIComponent(workspaceId)}/users/${encodeURIComponent(userId)}/availability`;
+
 export class NestrApiError extends Error {
   /** The `code` field of the API's error body, when it sends one. */
   public apiCode?: string;
@@ -2008,6 +2048,52 @@ export class NestrClient {
     const query = params.toString();
     return this.fetch<unknown>(
       `/workspaces/${encodeURIComponent(workspaceId)}/ai-usage${query ? `?${query}` : ""}`
+    );
+  }
+
+  // ============ CAPACITY ============
+
+  async getCapacity(workspaceId: string, query: CapacityQuery = {}): Promise<unknown> {
+    return this.fetch<unknown>(`/workspaces/${encodeURIComponent(workspaceId)}/insights/capacity${queryString(query)}`);
+  }
+
+  async getMyCapacity(query: CapacityQuery = {}): Promise<unknown> {
+    return this.fetch<unknown>(`/users/me/capacity${queryString(query)}`);
+  }
+
+  async getAvailability(workspaceId: string, userId: string): Promise<{ status: string; data?: Partial<Availability> }> {
+    return this.fetch(availabilityPath(workspaceId, userId));
+  }
+
+  async setAvailability(workspaceId: string, userId: string, lists: Availability): Promise<unknown> {
+    return this.fetch<unknown>(availabilityPath(workspaceId, userId), {
+      method: "PATCH",
+      body: JSON.stringify(lists),
+    });
+  }
+
+  async listAllocations(nestId: string): Promise<unknown> {
+    return this.fetch<unknown>(`/nests/${encodeURIComponent(nestId)}/allocations`);
+  }
+
+  async createAllocation(nestId: string, fields: AllocationFields): Promise<unknown> {
+    return this.fetch<unknown>(`/nests/${encodeURIComponent(nestId)}/allocations`, {
+      method: "POST",
+      body: JSON.stringify(fields),
+    });
+  }
+
+  async updateAllocation(nestId: string, allocationId: string, fields: AllocationFields): Promise<unknown> {
+    return this.fetch<unknown>(
+      `/nests/${encodeURIComponent(nestId)}/allocations/${encodeURIComponent(allocationId)}`,
+      { method: "PATCH", body: JSON.stringify(fields) }
+    );
+  }
+
+  async removeAllocation(nestId: string, allocationId: string): Promise<unknown> {
+    return this.fetch<unknown>(
+      `/nests/${encodeURIComponent(nestId)}/allocations/${encodeURIComponent(allocationId)}`,
+      { method: "DELETE" }
     );
   }
 

@@ -188,6 +188,18 @@ Ask your AI assistant things like:
 | `nestr_delete_series_point` | Remove a point |
 | `nestr_get_workspace_apps` | List enabled apps/features |
 
+### Capacity (Capacity Insights app, Pro)
+
+| Tool | Description |
+|------|-------------|
+| `nestr_get_capacity` | Estimated effort and allocations by person, role or circle (read-only) |
+| `nestr_get_my_capacity` | Your own effort by role, availability and allocations (read-only, OAuth only) |
+| `nestr_get_availability` | A member's availability and time away (read-only, OAuth only) |
+| `nestr_set_availability` | Replace a member's availability or time away (OAuth only) |
+| `nestr_list_allocations` | Who is allocated how much on a project or to-do (read-only, OAuth only) |
+| `nestr_save_allocation` | Add or change an allocation (OAuth only) |
+| `nestr_remove_allocation` | Remove an allocation (OAuth only) |
+
 ### Personal (OAuth only)
 
 | Tool | Description |
