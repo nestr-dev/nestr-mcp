@@ -86,10 +86,10 @@ describe("capacity tools", () => {
 
   it("explains the percentages of a kind only where one can be asked for", () => {
     const [all, mine] = ["nestr_get_capacity", "nestr_get_my_capacity"].map((name) => tool(name).description);
-    expect(all).toContain("In percent, roles and circles have their share of all work, by people, their AI assistants and agents together");
+    expect(all).toContain("In percent, roles and circles have their share of people's time");
     expect(all).toContain("With by, each percentage is that kind's part of the work in its own row instead");
     expect(mine).toContain("In percent, each role has its share of your own time");
-    expect(mine).not.toMatch(/\bby, each|share of all work/);
+    expect(mine).not.toMatch(/\bby, each|share of people's time/);
   });
 
   it("speaks of the totals and the people of others only where there are any", () => {
