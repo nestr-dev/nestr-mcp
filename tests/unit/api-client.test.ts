@@ -618,7 +618,7 @@ describe("NestrApiError", () => {
       const err = new NestrApiError("Auth failed", 401, "/workspaces", {
         hint: "Check your token",
       });
-      expect(err.toToolError().hint).toBe("Check your token");
+      expect(err.toToolError().hint).toMatch(/^Check your token\. nestr_diagnose /);
     });
 
     it("carries flow through to the tool error", () => {

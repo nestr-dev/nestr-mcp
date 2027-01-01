@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { handleToolCall, schemas, toolDefinitions } from "../../src/tools/index.js";
+import { HELP_TOPICS } from "../../src/help/topics.js";
 import { NestrClient } from "../../src/api/client.js";
 
 function mockResponse(status: number, body: unknown) {
@@ -124,14 +125,18 @@ describe("agent mode tools", () => {
     expect(def?.description).toMatch(/per nest|one nest/);
   });
 
-  it("nestr_set_agent_mode sends a check more often than daily to a cadence on its own task", () => {
+  it("sends a check more often than daily to a cadence on its own task", () => {
     // The coach skill "Planning recurring work" says the same. When the two
     // disagree the model picks one, and a repeat rule every two hours leaves a
-    // new task behind for every check.
+    // new task behind for every check. The description states which job fits
+    // which; the instruction is in the agents topic, which it names.
     const description = toolDefinitions.find((t) => t.name === "nestr_set_agent_mode")?.description ?? "";
-    expect(description).toMatch(/more often than daily[^.]*: create one standing task for it under the role, assign it to the agent, set the cadence on that task and never on the role/);
-    expect(description).toMatch(/not to be completed/);
-    expect(description).toMatch(/daily or less often[^.]*do not use a cadence/);
+    expect(description).toMatch(/more often than daily, held by one standing task under the role/);
+    expect(description).toMatch(/daily or less often[^.]*fits a recurring task instead \(nestr_set_recurrence\)/);
+    expect(description).toContain("nestr_help('agents')");
+    expect(HELP_TOPICS.agents).toMatch(/More often than daily[^.]*: create one standing task for it under the role, assign it to the agent, set the cadence on that task and never on the role/);
+    expect(HELP_TOPICS.agents).toMatch(/not to be completed/);
+    expect(HELP_TOPICS.agents).toMatch(/Daily or less often[^.]*do not use a cadence/);
   });
 
   it("nestr_set_agent_mode sends an RRULE with its start and time zone", async () => {
@@ -340,7 +345,7 @@ describe("agent mode tools", () => {
     expect(get?.description).toContain("`complexity`");
     const props = (set?.inputSchema as { properties: Record<string, { enum?: unknown }> }).properties;
     expect(props.complexity.enum).toEqual(["auto", "easy", "medium", "hard"]);
-    expect(set?.description).toContain("pass `complexity` alone");
+    expect(set?.description).toContain("`complexity` alone, with no mode, changes only the ceiling");
     expect(set?.description).toContain("restarts the schedule");
     expect((set?.inputSchema as { required: string[] }).required).toEqual(["nestId", "agentUserId"]);
     expect(`${set?.description}${get?.description}`).not.toContain("\u2014");

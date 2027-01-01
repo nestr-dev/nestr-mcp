@@ -128,7 +128,7 @@ Ask your AI assistant things like:
 | `nestr_list_roles` | List all roles |
 | `nestr_list_users` | List workspace members (filter by user label) |
 | `nestr_get_user` | Get user details |
-| `nestr_add_workspace_user` | Add a user to the workspace and email them an invite (API provisioning needs a verified domain; the in-app invite does not) |
+| `nestr_add_workspace_user` | Add a user to the workspace and email them an invite; `confirm: true` states the person agreed (API provisioning needs a verified domain; the in-app invite does not) |
 
 ### Tensions
 

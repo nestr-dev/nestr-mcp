@@ -290,6 +290,17 @@ analytics.register(new MixpanelTracker());
 - **src/oauth/consent.ts** - Signs the MCP client's name and redirect host for Nestr's consent page
 - **web/index.html** - User-facing documentation at mcp.nestr.io
 
+## Tool descriptions state facts
+
+Listing in Anthropic's directory requires that no tool or parameter description instructs the model. `tests/unit/tool-descriptions-facts.test.ts` guards that. A description says what the tool does, when it applies and what it returns. Guidance goes elsewhere:
+
+- **A hint in the response**, when it is about that call (see `dueOrOverdueHint`).
+- **A server-side check**, when a hint would arrive too late: a required `confirm: true` on tools that email or notify somebody.
+- **`SERVER_INSTRUCTIONS`**, for rules that always apply. Clients cut these at 4,096 characters, so a test holds the length. Nestr's own agent runtime does not read them.
+- **A `nestr_help` topic**, for everything longer.
+
+`destructiveHint: true` goes on tools that delete, remove or revoke, and on updates that change who has access or how things are run. Everyday edits stay unmarked, because Claude asks for confirmation before each destructive call.
+
 ## MCP Tools
 
 The server exposes these tools to AI assistants:
